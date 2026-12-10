@@ -10,7 +10,7 @@
 <meta charset="utf-8">
 <title>Turki Alshaalan — CV</title>
 <style>
-  @page { size: A4; margin: 12mm 13mm 11mm; }
+  @page { size: A4; margin: 10mm 12mm 9mm; }
 
   * { box-sizing: border-box; }
   html, body { margin: 0; padding: 0; }
@@ -31,7 +31,7 @@
     grid-template-columns: 1fr 1fr;
     column-gap: 10mm;
     row-gap: 3px;
-    margin-top: 8px;
+    margin-top: 5px;
     font-size: 8.9pt;
   }
   .contact span { display: flex; align-items: center; gap: 5px; }
@@ -43,7 +43,7 @@
     font-weight: 700;
     letter-spacing: 0.7px;
     text-transform: uppercase;
-    margin: 10px 0 6px;
+    margin: 8px 0 5px;
     padding-bottom: 2.5px;
     border-bottom: 1.6px solid #000;
     display: flex;
@@ -67,9 +67,18 @@
   .entry-sub { font-size: 9.1pt; color: #333; }
   .entry-body { margin-top: 1px; }
 
-  .proj { margin-bottom: 3.5px; break-inside: avoid; }
+  .proj { margin-bottom: 1.5px; break-inside: avoid; }
   .proj-name { font-weight: 700; }
   .proj-tech { color: #333; font-size: 8.9pt; }
+  .proj-group {
+    font-weight: 700;
+    font-size: 9.2pt;
+    letter-spacing: 0.6px;
+    text-transform: uppercase;
+    margin: 5px 0 2px;
+    break-after: avoid;
+  }
+  .proj-group:first-child { margin-top: 0; }
 
   .skills div { margin-bottom: 3px; }
   .skills b { font-weight: 700; }
@@ -115,21 +124,19 @@
 <section>
   <h2><svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><path d="M3 4h6l2 2h10v14H3V4zm2 4v10h14V8H4z"/></svg>Projects</h2>
 
-  <div class="proj"><span class="proj-name">MasarFlow</span> — Local-first, AI-native project workspace where notes, tasks, specs and chat threads stay on your machine, backed by a Python sidecar for embeddings, semantic search and RAG context. <span class="proj-tech">Next.js · React · TypeScript · FastAPI · Electron · github.com/trookish/MasarFlow</span></div>
-
-  <div class="proj"><span class="proj-name">DocuMind</span> — Open-source Arabic document summarizer that runs on local LLMs through a Streamlit interface. <span class="proj-tech">Python · LLM · Arabic NLP · Streamlit</span></div>
-
-  <div class="proj"><span class="proj-name">Syntax Strike</span> — Graduation project: a 3D educational action-RPG that teaches Java through in-game coding puzzles, with compiler-integrated combat and AST-based answer evaluation. <span class="proj-tech">Unity · C# · AST Parsing · Game AI</span></div>
-
-  <div class="proj"><span class="proj-name">The Scary Library</span> — Jam-winning horror game where an AI enemy hunts the player while they solve book puzzles to escape a haunted library. <span class="proj-tech">Unity · C# · Game AI · trookish.itch.io/scary-library</span></div>
-
-  <div class="proj"><span class="proj-name">The Hidden Kanz</span> — 3D dungeon crawler with wave-based skeleton AI, sword combat and magic abilities. <span class="proj-tech">Unity · C# · Combat Systems</span></div>
-
-  <div class="proj"><span class="proj-name">IT WAS JUST A TIGHTENED SCREW</span> — Comedy runner built in five days for SOP Game Jam 2026; placed 119th of 716 submissions. <span class="proj-tech">Unity · C# · Game Jam</span></div>
+  <div class="proj-group">At Lumi — COOP Internship</div>
 
   <div class="proj"><span class="proj-name">Saudi Plate Price Predictor &amp; Calculator</span> — ML system pricing Saudi distinguished plates from live Absher auction data: scheduled collection into a permanent SQLite history, then a typical closing price with likely and wide ranges (walk-forward typical error ×1.34). Bilingual EN/AR across a Windows launcher, web console, calculator and terminal; a working calculator runs in my portfolio. <span class="proj-tech">Python · scikit-learn · SQLite · trookish.github.io/turki-alshaalan-portfolio</span></div>
 
   <div class="proj"><span class="proj-name">Lumi City Rush</span> — 90-second 3D arcade driving game built during the Lumi COOP in 17 days: six modes based on real Lumi jobs (Deliver, Perfect Handover, Fleet Recovery…), six cars, day and night, Arabic/English (~500 Saudi-colloquial phrases), no account or network calls. <span class="proj-tech">Unity 6 · C# · URP · Windows + Web builds</span></div>
+
+  <div class="proj-group">Software &amp; AI</div>
+
+  <div class="proj"><span class="proj-name">MasarFlow</span> — Local-first, AI-native project workspace where notes, tasks, specs and chat threads stay on your machine, backed by a Python sidecar for embeddings, semantic search and RAG context. <span class="proj-tech">Next.js · React · TypeScript · FastAPI · Electron · github.com/trookish/MasarFlow</span></div>
+
+  <div class="proj"><span class="proj-name">DocuMind</span> — Open-source Arabic document summarizer that runs on local LLMs through a Streamlit interface. <span class="proj-tech">Python · LLM · Arabic NLP · Streamlit</span></div>
+
+  <div class="proj"><span class="proj-name">DragDone</span> — Radial menu for Windows file drags: convert, compress, rename and move files from Explorer. Offline WPF app, Arabic-first with right-to-left support. <span class="proj-tech">C# · WPF · .NET 10 · github.com/trookish/DragDone</span></div>
 
   <div class="proj"><span class="proj-name">SecureCheck</span> — Web platform that checks whether an email or password has appeared in known data breaches, built around a privacy-first query flow. <span class="proj-tech">Python · Flask · REST APIs</span></div>
 
@@ -139,11 +146,19 @@
 
   <div class="proj"><span class="proj-name">Restaurant Ordering System</span> — Java application modelling a full ordering flow with tree-structured menus, order queues and stack-based inventory. <span class="proj-tech">Java · Data Structures</span></div>
 
+  <div class="proj-group">Games</div>
+
+  <div class="proj"><span class="proj-name">Syntax Strike</span> — Graduation project: a 3D educational action-RPG that teaches Java through in-game coding puzzles, with compiler-integrated combat and AST-based answer evaluation. <span class="proj-tech">Unity · C# · AST Parsing · Game AI</span></div>
+
+  <div class="proj"><span class="proj-name">The Scary Library</span> — Jam-winning horror game where an AI enemy hunts the player while they solve book puzzles to escape a haunted library. <span class="proj-tech">Unity · C# · Game AI · trookish.itch.io/scary-library</span></div>
+
+  <div class="proj"><span class="proj-name">The Hidden Kanz</span> — 3D dungeon crawler with wave-based skeleton AI, sword combat and magic abilities. <span class="proj-tech">Unity · C# · Combat Systems</span></div>
+
+  <div class="proj"><span class="proj-name">IT WAS JUST A TIGHTENED SCREW</span> — Comedy runner built in five days for SOP Game Jam 2026; placed 119th of 716 submissions. <span class="proj-tech">Unity · C# · Game Jam</span></div>
+
   <div class="proj"><span class="proj-name">Dungeon Puzzle</span> — Trap-dodging dungeon puzzler released on itch.io, focused on environmental challenges and survival. <span class="proj-tech">Unity · C# · trookish.itch.io/dungeon-puzzle</span></div>
 
   <div class="proj"><span class="proj-name">Knight With a Gun</span> — Endless survival shooter with wave-based enemy combat, released on itch.io. <span class="proj-tech">Unity · C#</span></div>
-
-  <div class="proj"><span class="proj-name">DragDone</span> — Radial menu for Windows file drags: convert, compress, rename and move files from Explorer. Offline WPF app, Arabic-first with right-to-left support. <span class="proj-tech">C# · WPF · .NET 10 · github.com/trookish/DragDone</span></div>
 </section>
 
 <section class="new-page">
