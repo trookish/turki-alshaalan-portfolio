@@ -101,8 +101,8 @@ export const messages = {
     ar: 'من ١ إلى ٣ حروف من حروف اللوحة السعودية.',
   } satisfies L,
   calc_accuracy: {
-    en: 'This calculator runs a distilled browser export of fair-price-v4 (trained through 2026-11-03), typical error ×1.49 on the plates it was tested on. The current production model is fair-price-v5, typical error ×1.34.',
-    ar: 'تعمل هذه الحاسبة على تصدير متصفح مقطّر من fair-price-v4 (مدرب حتى ٢٠٢٦-١١-٠٣) بخطأ معتاد ×١٫٤٩ على اللوحات التي اختُبرت عليها، بينما نموذج الإنتاج الحالي fair-price-v5 بخطأ معتاد ×١٫٣٤.',
+    en: 'This calculator runs a distilled browser export of fair-price-v5, trained through 2026-12-06, with a typical error of ×1.38 on the plates it was tested on; the production model itself scores ×1.34.',
+    ar: 'تعمل هذه الحاسبة على تصدير متصفح مقطّر من fair-price-v5 (مدرب حتى ٢٠٢٦-١٢-٠٦) بخطأ معتاد ×١٫٣٨ على اللوحات التي اختُبرت عليها، بينما يسجّل نموذج الإنتاج نفسه ×١٫٣٤.',
   } satisfies L,
   calc_market: { en: 'Market', ar: 'السوق' } satisfies L,
   calc_market_mvp: { en: 'Marketplace', ar: 'سوق العروض' } satisfies L,

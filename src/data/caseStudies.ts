@@ -29,8 +29,8 @@ const plateStudy: CaseStudy = {
   projectId: 'saudi-plate-predictor',
   eyebrow: { en: 'Case study', ar: 'دراسة حالة' },
   summary: {
-    en: 'A pricing model for Saudi distinguished license plates, built on public Absher auction data during my Enterprise Applications COOP at Lumi: collector, permanent history, model, and four surfaces that read it. The code is private, so this page documents what it does and what it measurably gets right. The current production model is fair-price-v5, on the 14 November 2026 snapshot.',
-    ar: 'نموذج لتسعير اللوحات المميزة السعودية مبني على بيانات مزاد أبشر العامة خلال تدريبي التعاوني في تطبيقات المؤسسات لدى لومي: جامع، وتاريخ دائم، ونموذج، وأربع واجهات تقرأ منه. الشيفرة خاصة، لذا توثّق هذه الصفحة ما يفعله النموذج وما يصيبه بدقة قابلة للقياس. نموذج الإنتاج الحالي هو fair-price-v5 على لقطة 14 نوفمبر 2026.',
+    en: 'A pricing model for Saudi distinguished license plates, built on public Absher auction data during my Enterprise Applications COOP at Lumi: collector, permanent history, model, and four surfaces that read it. The code is private, so this page documents what it does and what it measurably gets right. The current production model is fair-price-v5, trained through 6 December 2026.',
+    ar: 'نموذج لتسعير اللوحات المميزة السعودية مبني على بيانات مزاد أبشر العامة خلال تدريبي التعاوني في تطبيقات المؤسسات لدى لومي: جامع، وتاريخ دائم، ونموذج، وأربع واجهات تقرأ منه. الشيفرة خاصة، لذا توثّق هذه الصفحة ما يفعله النموذج وما يصيبه بدقة قابلة للقياس. نموذج الإنتاج الحالي هو fair-price-v5 مدرّباً حتى 6 ديسمبر 2026.',
   },
   sections: [
     {
@@ -121,15 +121,15 @@ const plateStudy: CaseStudy = {
       label: { en: 'What it measures', ar: 'ما يقيسه' },
       paragraphs: [
         {
-          en: 'Every answer the model gives carries its own evidence block: plates tested, the typical error factor, the coverage each band achieved, the model version and the date it was trained through. The figures below are that block for the current production model, fair-price-v5 on the 2026-11-14 snapshot: a typical error of ×1.34 against ×1.43 for a rule that prices by digit count alone — 23% lower average error on 2,022 unseen plates in 34 walk-forward folds, learned from 2,219 closed listings that drew a bid.',
-          ar: 'ترافق كل إجابة كتلة أدلتها: عدد اللوحات المختبَرة، ومعامل الخطأ المعتاد، والتغطية التي حققها كل نطاق، وإصدار النموذج وتاريخ التدريب. الأرقام أدناه هي تلك الكتلة لنموذج الإنتاج الحالي fair-price-v5 على لقطة 2026-11-14: خطأ معتاد ×1.34 مقابل ×1.43 لقاعدة تسعّر بعدد الأرقام وحده — أي خطأ متوسط أقل بنسبة ٢٣٪ على ٢٠٢٢ لوحة غير مرئية في ٣٤ طية اختبار تتابعي، متعلماً من ٢٢١٩ إعلاناً مغلقاً نال مزايدة.',
+          en: 'Every answer the model gives carries its own evidence block: plates tested, the typical error factor, the coverage each band achieved, the model version and the date it was trained through. The figures below are that block for the current production model, fair-price-v5 trained through 2026-12-06: a typical error of ×1.34 against ×1.43 for a rule that prices by digit count alone — 23% lower average error on 2,361 unseen plates in 42 walk-forward folds, learned from 2,558 trusted closed listings that drew a bid.',
+          ar: 'ترافق كل إجابة كتلة أدلتها: عدد اللوحات المختبَرة، ومعامل الخطأ المعتاد، والتغطية التي حققها كل نطاق، وإصدار النموذج وتاريخ التدريب. الأرقام أدناه هي تلك الكتلة لنموذج الإنتاج الحالي fair-price-v5 مدرّباً حتى 2026-12-06: خطأ معتاد ×1.34 مقابل ×1.43 لقاعدة تسعّر بعدد الأرقام وحده — أي خطأ متوسط أقل بنسبة ٢٣٪ على ٢٣٦١ لوحة غير مرئية في ٤٢ طية اختبار تتابعي، متعلماً من ٢٥٥٨ إعلاناً مغلقاً موثوقاً نال مزايدة.',
         },
       ],
       facts: [
         {
           label: { en: 'Plates held out', ar: 'لوحات مستبعدة' },
-          value: { en: '2,022', ar: '٢٠٢٢' },
-          note: { en: '34 walk-forward folds', ar: '٣٤ طية اختبار تتابعي' },
+          value: { en: '2,361', ar: '٢٣٦١' },
+          note: { en: '42 walk-forward folds', ar: '٤٢ طية اختبار تتابعي' },
         },
         {
           label: { en: 'Typical error', ar: 'الخطأ المعتاد' },
@@ -138,12 +138,12 @@ const plateStudy: CaseStudy = {
         },
         {
           label: { en: 'Wide band coverage', ar: 'تغطية النطاق الواسع' },
-          value: { en: '92.0%', ar: '٩٢٫٠٪' },
-          note: { en: 'Of 1,939 walk-forward closes, target 90%', ar: 'من ١٩٣٩ إغلاقاً تتابعياً، الهدف ٩٠٪' },
+          value: { en: '91.8%', ar: '٩١٫٨٪' },
+          note: { en: 'Of 2,278 walk-forward closes, target 90%', ar: 'من ٢٢٧٨ إغلاقاً تتابعياً، الهدف ٩٠٪' },
         },
         {
           label: { en: 'Likely band coverage', ar: 'تغطية النطاق المرجّح' },
-          value: { en: '54%', ar: '٥٤٪' },
+          value: { en: '53.7%', ar: '٥٣٫٧٪' },
           note: { en: 'Aim is one in two (50%)', ar: 'الهدف واحد من اثنين (٥٠٪)' },
         },
       ],
