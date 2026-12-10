@@ -649,6 +649,51 @@
 
 .term strong { color: var(--c-ink); font-weight: 600; }
 
+/* ---------- Experience: projects built in the role ---------- */
+.exp-projects {
+  margin-top: 0.85rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--c-line);
+}
+
+.exp-projects-label {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--c-ink-3);
+  margin-bottom: 0.5rem;
+}
+
+.exp-project-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.exp-project-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 40px;
+  padding: 0.4rem 0.8rem;
+  background: var(--c-inset);
+  border: 1px solid var(--c-line-2);
+  color: var(--c-ink-2);
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  cursor: pointer;
+  transition: border-color 130ms steps(2), color 130ms steps(2), transform 130ms steps(2);
+}
+
+.exp-project-btn:hover,
+.exp-project-btn:focus-visible {
+  border-color: var(--c-green);
+  color: var(--c-green);
+  transform: translateY(-1px);
+}
+
 /* ---------- Project cards ---------- */
 .project-groups {
   display: flex;

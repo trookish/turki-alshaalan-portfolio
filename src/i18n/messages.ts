@@ -136,6 +136,8 @@ export const messages = {
   no_projects: { en: 'No projects in this discipline (yet).', ar: 'ما فيه مشاريع في هذا التخصص (لحظياً).' } satisfies L,
 
   experience_title: { en: 'Experience', ar: 'الخبرة' } satisfies L,
+  exp_projects_label: { en: 'Projects built here', ar: 'مشاريع بُنيت هنا' } satisfies L,
+  exp_open_project: { en: 'Open project', ar: 'افتح المشروع' } satisfies L,
   experience_subtitle: { en: 'Where I have worked and grown', ar: 'أماكن عمل وتطوّري المهني' } satisfies L,
   linkedin_experience: { en: 'Experience on LinkedIn', ar: 'الخبرة على لينكدإن' } satisfies L,
 

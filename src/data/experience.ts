@@ -8,5 +8,6 @@ export const experience: ExperienceItem[] = [
     date: { en: 'Aug 2026 - Present', ar: 'أغسطس 2026 - الآن' },
     logo: 'images/Logos/Lumi.webp',
     href: 'https://www.linkedin.com/in/turki-alshaalan/details/experience',
+    projects: ['saudi-plate-predictor', 'lumi-city-rush'],
   },
 ]

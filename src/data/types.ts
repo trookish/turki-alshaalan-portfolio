@@ -55,6 +55,8 @@ export interface ExperienceItem {
   date: L
   logo: string
   href?: string
+  /** Ids into data/projects.ts, shown as links that jump to the project and open it. */
+  projects?: string[]
 }
 
 export interface EducationItem {
