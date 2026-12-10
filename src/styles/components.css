@@ -2649,18 +2649,6 @@ html[dir='rtl'] .hud-bar-fill {
   overflow: hidden;
 }
 
-.cv-bar-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.cv-download-btn {
-  min-height: 36px;
-  padding: 0.3rem 0.8rem;
-  font-size: 0.76rem;
-}
-
 .cv-frame {
   flex: 1;
   min-height: 0;
