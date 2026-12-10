@@ -29,15 +29,15 @@
   html, body { margin: 0; padding: 0; }
   body {
     font-family: "Segoe UI", Arial, Helvetica, sans-serif;
-    font-size: 9.8pt;
-    line-height: 1.4;
+    font-size: 9.6pt;
+    line-height: 1.35;
     color: var(--ink2);
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
 
   /* ---------- header ---------- */
-  .name { font-size: 26pt; font-weight: 800; letter-spacing: -0.3px; line-height: 1.05; margin: 0; color: var(--ink); }
+  .name { font-size: 24pt; font-weight: 800; letter-spacing: -0.3px; line-height: 1.05; margin: 0; color: var(--ink); }
   .tagline {
     font-size: 9.6pt; font-weight: 600; letter-spacing: 1.6px; text-transform: uppercase;
     color: var(--accent-dark); margin: 5px 0 0;
@@ -46,8 +46,8 @@
     display: grid;
     grid-template-columns: 1fr 1fr;
     column-gap: 10mm;
-    row-gap: 3px;
-    margin-top: 5px;
+    row-gap: 2px;
+    margin-top: 3px;
     font-size: 8.9pt;
   }
   .contact span { display: flex; align-items: center; gap: 5px; }
@@ -60,7 +60,7 @@
     letter-spacing: 1.8px;
     text-transform: uppercase;
     color: var(--ink);
-    margin: 11px 0 6px;
+    margin: 9px 0 5px;
     display: flex;
     align-items: center;
     gap: 8px;
@@ -90,7 +90,7 @@
   p { margin: 0; }
 
   /* ---------- entries ---------- */
-  .entry { margin-bottom: 8px; break-inside: avoid; }
+  .entry { margin-bottom: 6px; break-inside: avoid; }
   .entry:last-child { margin-bottom: 0; }
   .entry-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
   .entry-title { font-weight: 700; font-size: 10.1pt; color: var(--ink); }
@@ -102,7 +102,7 @@
   .entry-body { margin-top: 1px; }
   .exp-body { border-left: 2px solid var(--muted); padding-left: 10px; }
 
-  .proj { margin-bottom: 3.5px; break-inside: avoid; }
+  .proj { margin-bottom: 2px; break-inside: avoid; }
   .proj-name { font-weight: 700; color: var(--ink); }
   .chip {
     display: inline-block;
@@ -125,7 +125,7 @@
     background: var(--band);
     border-left: 2.5px solid var(--muted);
     padding: 3px 8px;
-    margin: 9px 0 5px;
+    margin: 7px 0 4px;
     break-after: avoid;
   }
   .proj-group:first-child { margin-top: 0; }
@@ -165,7 +165,7 @@
 
 <section>
   <h2><span class="num">01</span>Summary</h2>
-  <p>Information Technology graduate from Imam Muhammad ibn Saud Islamic University (GPA 4.16). Completed a COOP internship as an IT Intern in Enterprise Applications at Lumi Car Rental in Riyadh, where I built and shipped two projects — a machine-learning pricing system for Saudi license plates and a Unity driving game for the employee dashboard — working with AI-assisted development workflows throughout.</p>
+  <p>Information Technology graduate from Imam Muhammad ibn Saud Islamic University (GPA 4.16). Completed a COOP internship in Enterprise Applications at Lumi Car Rental (Riyadh), shipping two projects — an ML pricing system for Saudi plates and a Unity driving game — with AI-assisted workflows throughout.</p>
 </section>
 
 <section>
@@ -197,11 +197,11 @@
 
   <div class="proj"><span class="proj-name">DragDone</span> — Radial menu for Windows file drags: convert, compress, rename and move files from Explorer. Offline WPF app, Arabic-first with right-to-left support. <span class="chip">C#</span><span class="chip">WPF</span><span class="chip">.NET 10</span><span class="chip">github.com/trookish/DragDone</span></div>
 
-  <div class="proj"><span class="proj-name">SecureCheck</span> — Web platform that checks whether an email or password has appeared in known data breaches, built around a privacy-first query flow. <span class="chip">Python</span><span class="chip">Flask</span><span class="chip">REST APIs</span></div>
+  <div class="proj"><span class="proj-name">SecureCheck</span> — Web platform that checks emails and passwords against known breaches, with a privacy-first query flow. <span class="chip">Python</span><span class="chip">Flask</span><span class="chip">REST APIs</span></div>
 
   <div class="proj"><span class="proj-name">Recipe Hub</span> — Recipe management web app with search, categories, favourites and an admin dashboard. <span class="chip">PHP</span><span class="chip">MySQL</span><span class="chip">JavaScript</span></div>
 
-  <div class="proj"><span class="proj-name">Smart Campus Services</span> — Android app delivering campus announcements, product browsing, cart and contact features over a local database. <span class="chip">Java</span><span class="chip">Android</span><span class="chip">SQLite</span><span class="chip">MVC</span></div>
+  <div class="proj"><span class="proj-name">Smart Campus Services</span> — Android app for campus announcements, product browsing, cart and contacts, over a local database. <span class="chip">Java</span><span class="chip">Android</span><span class="chip">SQLite</span><span class="chip">MVC</span></div>
 
   <div class="proj"><span class="proj-name">Restaurant Ordering System</span> — Java application modelling a full ordering flow with tree-structured menus, order queues and stack-based inventory. <span class="chip">Java</span><span class="chip">Data Structures</span></div>
 
