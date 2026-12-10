@@ -2253,7 +2253,11 @@ html[dir='rtl'] .hud-bar-fill {
 
 /* Same column width in the Arabic and English rows, so each pair lines up vertically. */
 .calc-plate-digits-ar, .calc-plate-digits-en { grid-auto-columns: 9.4cqw; }
-.calc-plate-letters-ar, .calc-plate-letters-en { grid-auto-columns: 8.2cqw; }
+.calc-plate-letters-en { grid-auto-columns: 8.2cqw; }
+/* Arabic letters on a real plate never touch: wider columns than the Latin twin's, and
+   each glyph isolated in its own column with padding, so neighbouring letters cannot
+   join into one run. */
+.calc-plate-letters-ar { grid-auto-columns: 9.2cqw; }
 
 .calc-plate-digits-en, .calc-plate-letters-en {
   font-family: 'Arial Narrow', 'Roboto Condensed', 'Segoe UI', Arial, sans-serif;
@@ -2268,7 +2272,9 @@ html[dir='rtl'] .hud-bar-fill {
   font-weight: 700;
 }
 .calc-plate-digits-ar { font-size: 11.4cqw; }
-.calc-plate-letters-ar { font-size: 6.8cqw; }
+/* Wide glyphs (ص) overflow a 6.8cqw column and touch their neighbours; at 5.8cqw every
+   letter fits its 9.2cqw column with air around it, as on the real plate. */
+.calc-plate-letters-ar { font-size: 5.8cqw; }
 
 /* Arabic letters carry descenders; centre the ink, not the line box. */
 .calc-plate-letters-ar .calc-plate-glyph { padding-bottom: 2.6cqw; }
@@ -2279,6 +2285,9 @@ html[dir='rtl'] .hud-bar-fill {
   align-items: center;
   height: 100%;
   white-space: nowrap;
+  unicode-bidi: isolate;
+  padding-inline: 0.5cqw;
+  box-sizing: border-box;
 }
 
 .calc-fields {
