@@ -8,7 +8,7 @@ import type { PlateModelJson } from '../lib/predict'
 const LETTERS = ['A', 'B', 'D', 'E', 'G', 'H', 'J', 'K', 'L', 'N', 'R', 'S', 'T', 'U', 'V', 'X', 'Z']
 /** The letters as they are printed on the plate. Mirrors `arabic_to_latin` in the model export. */
 const LETTER_AR: Record<string, string> = {
-  A: 'أ', B: 'ب', D: 'د', E: 'ع', G: 'ق', H: 'هـ', J: 'ح', K: 'ك', L: 'ل', N: 'ن',
+  A: 'ا', B: 'ب', D: 'د', E: 'ع', G: 'ق', H: 'ه', J: 'ح', K: 'ك', L: 'ل', N: 'ن',
   R: 'ر', S: 'س', T: 'ط', U: 'و', V: 'ي', X: 'ص', Z: 'م',
 }
 const inLetters = (code: string) => Array.from(code).map((ch) => LETTER_AR[ch] ?? ch).join(' ')
@@ -57,22 +57,43 @@ export function PlateCalculator() {
   const bi = (key: keyof typeof messages) => `${messages[key].en} · ${messages[key].ar}`
   const currency = 'SAR · ريال'
   const shown = printed.join('')
-  const latinShown = shown
-  const arabicShown = inLetters(shown)
+  // The plate face, as the project's own renderer draws it: a physical object that
+  // always reads left to right — Arabic digits and letters on top, Latin below,
+  // digits on the left, letters on the right, KSA strip at the far right — whichever
+  // language the site is in. Each Arabic letter sits above its Latin twin, so the
+  // Arabic row runs in printed order, glyph by glyph.
+  const EAST = '٠١٢٣٤٥٦٧٨٩'
+  const western = digits
+    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+  const eastern = western.replace(/\d/g, (d) => EAST[Number(d)])
+  const latinGlyphs = Array.from(shown)
+  const arabicGlyphs = latinGlyphs.map((ch) => LETTER_AR[ch] ?? ch)
+  const glyphs = (chars: string[]) =>
+    chars.length ? chars.map((ch, i) => <span key={i} className="calc-plate-glyph">{ch}</span>) : <span className="calc-plate-glyph">—</span>
 
   return (
     <div className="calc">
       <p className="calc-note">{t('calc_note')}</p>
 
-      <div className="calc-plate" aria-hidden="true">
-        <div className="calc-plate-half calc-plate-digits">
-          <span className="calc-plate-value" dir="ltr">{digits || '—'}</span>
-          <span className="calc-plate-label">{bi('calc_digits')}</span>
+      <div className="calc-plate" dir="ltr" aria-hidden="true">
+        <div className="calc-plate-main">
+          <div className="calc-plate-row">
+            <span className="calc-plate-cell calc-plate-digits calc-plate-ar">{glyphs(Array.from(eastern))}</span>
+            <span className="calc-plate-cell calc-plate-letters calc-plate-ar">{glyphs(arabicGlyphs)}</span>
+          </div>
+          <div className="calc-plate-row calc-plate-row-en">
+            <span className="calc-plate-cell calc-plate-digits calc-plate-en">{glyphs(Array.from(western))}</span>
+            <span className="calc-plate-cell calc-plate-letters calc-plate-en">{glyphs(latinGlyphs)}</span>
+          </div>
         </div>
-        <div className="calc-plate-half calc-plate-letters">
-          <span className="calc-plate-value" dir="ltr">{latinShown || '—'}</span>
-          <span className="calc-plate-value calc-plate-value-ar" dir="rtl">{arabicShown || '—'}</span>
-          <span className="calc-plate-label">{bi('calc_letters')}</span>
+        <div className="calc-plate-ksa">
+          <span className="calc-plate-ksa-ar">السعودية</span>
+          <span className="calc-plate-ksa-en">
+            K
+            <br />S
+            <br />A
+          </span>
         </div>
       </div>
 
@@ -81,6 +102,7 @@ export function PlateCalculator() {
           <span className="calc-label">{bi('calc_digits')}</span>
           <input
             className="calc-input"
+            dir="ltr"
             inputMode="numeric"
             autoComplete="off"
             maxLength={4}
@@ -92,7 +114,8 @@ export function PlateCalculator() {
 
         <div className="calc-field">
           <span className="calc-label">{bi('calc_letters')}</span>
-          <div className="calc-letter-row">
+          {/* Printed order, left to right on the plate — in both site languages. */}
+          <div className="calc-letter-row" dir="ltr">
             {[0, 1, 2].map((i) => (
               <select
                 key={i}
