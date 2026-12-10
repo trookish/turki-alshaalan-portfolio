@@ -5,3 +5,4 @@ dist-ssr/
 .DS_Store
 legacy/
 *.tsbuildinfo
+__pycache__/
