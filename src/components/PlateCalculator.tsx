@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useI18n } from '../i18n/LanguageContext'
+import { messages } from '../i18n/messages'
 import { estimatePlate } from '../lib/plateModel'
 import type { PlateMarket } from '../lib/plateModel'
 import type { PlateModelJson } from '../lib/predict'
@@ -51,9 +52,13 @@ export function PlateCalculator() {
   }, [model, digits, printed, market, tier, plateType])
 
   const num = (n: number) => new Intl.NumberFormat(lang === 'ar' ? 'ar-SA' : 'en-US').format(n)
-  const currency = lang === 'ar' ? 'ريال' : 'SAR'
+  // A Saudi plate is printed in both scripts, so the calculator's input and labels
+  // always show English and Arabic together, whichever language the site is in.
+  const bi = (key: keyof typeof messages) => `${messages[key].en} · ${messages[key].ar}`
+  const currency = 'SAR · ريال'
   const shown = printed.join('')
-  const plateLetters = lang === 'ar' ? inLetters(shown) : shown
+  const latinShown = shown
+  const arabicShown = inLetters(shown)
 
   return (
     <div className="calc">
@@ -61,18 +66,19 @@ export function PlateCalculator() {
 
       <div className="calc-plate" aria-hidden="true">
         <div className="calc-plate-half calc-plate-digits">
-          <span className="calc-plate-value">{digits || '—'}</span>
-          <span className="calc-plate-label">رقم</span>
+          <span className="calc-plate-value" dir="ltr">{digits || '—'}</span>
+          <span className="calc-plate-label">{bi('calc_digits')}</span>
         </div>
         <div className="calc-plate-half calc-plate-letters">
-          <span className="calc-plate-value">{plateLetters || '—'}</span>
-          <span className="calc-plate-label">حروف</span>
+          <span className="calc-plate-value" dir="ltr">{latinShown || '—'}</span>
+          <span className="calc-plate-value calc-plate-value-ar" dir="rtl">{arabicShown || '—'}</span>
+          <span className="calc-plate-label">{bi('calc_letters')}</span>
         </div>
       </div>
 
       <div className="calc-fields">
         <label className="calc-field">
-          <span className="calc-label">{t('calc_digits')}</span>
+          <span className="calc-label">{bi('calc_digits')}</span>
           <input
             className="calc-input"
             inputMode="numeric"
@@ -85,13 +91,13 @@ export function PlateCalculator() {
         </label>
 
         <div className="calc-field">
-          <span className="calc-label">{t('calc_letters')}</span>
+          <span className="calc-label">{bi('calc_letters')}</span>
           <div className="calc-letter-row">
             {[0, 1, 2].map((i) => (
               <select
                 key={i}
                 className="calc-select calc-select-letter"
-                aria-label={`${t('calc_letters')} ${i + 1}`}
+                aria-label={`${bi('calc_letters')} ${i + 1}`}
                 value={printed[i]}
                 onChange={(e) => {
                   const next = [...printed] as [string, string, string]
@@ -102,18 +108,18 @@ export function PlateCalculator() {
                 {i > 0 && <option value="">—</option>}
                 {LETTERS.map((l) => (
                   <option key={l} value={l}>
-                    {lang === 'ar' ? LETTER_AR[l] : l}
+                    {l} · {LETTER_AR[l]}
                   </option>
                 ))}
               </select>
             ))}
           </div>
-          <span className="calc-hint">{t('calc_printed_note')}</span>
+          <span className="calc-hint">{bi('calc_printed_note')}</span>
         </div>
 
         <div className="calc-field">
-          <span className="calc-label">{t('calc_market')}</span>
-          <div className="calc-seg" role="group" aria-label={t('calc_market')}>
+          <span className="calc-label">{bi('calc_market')}</span>
+          <div className="calc-seg" role="group" aria-label={bi('calc_market')}>
             {(['mvp', 'auction'] as PlateMarket[]).map((m) => (
               <button
                 key={m}
@@ -122,7 +128,7 @@ export function PlateCalculator() {
                 aria-pressed={market === m}
                 onClick={() => setMarket(m)}
               >
-                {t(m === 'mvp' ? 'calc_market_mvp' : 'calc_market_auction')}
+                {bi(m === 'mvp' ? 'calc_market_mvp' : 'calc_market_auction')}
               </button>
             ))}
           </div>
@@ -135,27 +141,27 @@ export function PlateCalculator() {
         aria-expanded={advanced}
         onClick={() => setAdvanced((v) => !v)}
       >
-        {advanced ? '▾' : '▸'} {t('calc_advanced')}
+        {advanced ? '▾' : '▸'} {bi('calc_advanced')}
       </button>
 
       {advanced && (
         <div className="calc-fields calc-fields-advanced">
           <label className="calc-field">
-            <span className="calc-label">{t('calc_tier')}</span>
+            <span className="calc-label">{bi('calc_tier')}</span>
             <select className="calc-select" value={tier} onChange={(e) => setTier(e.target.value)}>
               {TIERS.map((v) => (
                 <option key={v} value={v}>
-                  {v === 'none' ? t('calc_none') : v}
+                  {v === 'none' ? bi('calc_none') : v}
                 </option>
               ))}
             </select>
           </label>
           <label className="calc-field">
-            <span className="calc-label">{t('calc_type')}</span>
+            <span className="calc-label">{bi('calc_type')}</span>
             <select className="calc-select" value={plateType} onChange={(e) => setPlateType(e.target.value)}>
               {TYPES.map((v) => (
                 <option key={v} value={v}>
-                  {v === 'none' ? t('calc_none') : v}
+                  {v === 'none' ? bi('calc_none') : v}
                 </option>
               ))}
             </select>
@@ -176,45 +182,45 @@ export function PlateCalculator() {
           <>
             <div className="calc-price-row">
               <div>
-                <span className="calc-label">{t('calc_estimate')}</span>
+                <span className="calc-label">{bi('calc_estimate')}</span>
                 <p className="calc-price">
                   {num(result.price)} <span className="calc-currency">{currency}</span>
                 </p>
               </div>
               <div className="calc-key">
-                <span className="calc-label">{t('calc_normalised')}</span>
-                <p className="calc-key-value">
-                  {result.value} · {lang === 'ar' ? inLetters(result.letters) : Array.from(result.letters).join(' ')}
+                <span className="calc-label">{bi('calc_normalised')}</span>
+                <p className="calc-key-value" dir="auto">
+                  {result.value} · {Array.from(result.letters).join(' ')} · {inLetters(result.letters)}
                 </p>
               </div>
             </div>
 
             <dl className="calc-ranges">
               <div className="calc-range">
-                <dt>{t('calc_likely')}</dt>
+                <dt>{bi('calc_likely')}</dt>
                 <dd>
                   {num(result.likely.low)} – {num(result.likely.high)}
                 </dd>
               </div>
               <div className="calc-range">
-                <dt>{t('calc_wide')}</dt>
+                <dt>{bi('calc_wide')}</dt>
                 <dd>
                   {num(result.wide.low)} – {num(result.wide.high)}
                 </dd>
               </div>
               <div className="calc-range">
-                <dt>{t('calc_group')}</dt>
+                <dt>{bi('calc_group')}</dt>
                 <dd>
-                  {t(market === 'mvp' ? 'calc_market_mvp' : 'calc_market_auction')} · {num(result.digits)}{' '}
+                  {bi(market === 'mvp' ? 'calc_market_mvp' : 'calc_market_auction')} · {num(result.digits)}{' '}
                   {t('calc_digits_short')}
                 </dd>
               </div>
               <div className="calc-range">
-                <dt>{t('calc_tested')}</dt>
+                <dt>{bi('calc_tested')}</dt>
                 <dd>{num(result.band.n_tested)}</dd>
               </div>
               <div className="calc-range">
-                <dt>{t('calc_error')}</dt>
+                <dt>{bi('calc_error')}</dt>
                 <dd>×{result.band.typical_error_x}</dd>
               </div>
             </dl>

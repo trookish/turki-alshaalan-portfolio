@@ -439,13 +439,79 @@ const plateGallery: Slide[] = [
       ar: 'عرض السوق بالعربية: التنقل والعدّادات والمرشّحات وأدوات الترتيب وجدول الإعلانات من اليمين إلى اليسار، بالأرقام نفسها وفحص السعر نفسه لكل صف.',
     },
   },
+]
+
+const lumiGallery: Slide[] = [
   {
     type: 'image',
-    src: 'images/Projects/SaudiPlatePredictor/screenshot4.webp',
-    title: { en: 'Arabic Calculator', ar: 'الحاسبة بالعربية' },
+    src: 'images/Projects/LumiCityRush/screenshot1.webp',
+    title: { en: 'Title Screen', ar: 'شاشة العنوان' },
     desc: {
-      en: 'The calculator in Arabic for plate 1234 VKU: an expected final price of 2,560 SAR, the usual starting price, a possible range of 1,911 to 3,431 SAR, and the evidence behind the estimate — 38 comparable numbers and the fair-price-v3 model, trained through 19 September 2026.',
-      ar: 'الحاسبة بالعربية للوحة 1234 VKU: سعر متوقع عند الإغلاق قدره 2,560 ريال، وسعر البدء المعتاد، ونطاق محتمل من 1,911 إلى 3,431 ريال، والأساس الذي بُني عليه التقدير — 38 رقماً مشابهاً ونموذج fair-price-v3 المدرَّب حتى 19 سبتمبر 2026.',
+      en: 'Lumi, the company mascot, beside a Striker GT supercar in cartoon Riyadh. One Play button takes you to the garage; the build is signed “COOP build · December 2026”.',
+      ar: 'لومي، تميمة الشركة، بجانب سيارة سترايكر GT الخارقة في رياض كرتونية. زر تشغيل واحد يأخذك إلى الكراج، والبناء موقّع بـ«COOP build · December 2026».',
+    },
+  },
+  {
+    type: 'image',
+    src: 'images/Projects/LumiCityRush/screenshot2.webp',
+    title: { en: 'The Garage — Six Cars', ar: 'الكراج — ست سيارات' },
+    desc: {
+      en: 'Six cars to choose from — Striker GT, Sol Roadster, Aura EV, City Hatch, Retro Bug and Cargo Van — each with specs and ratings, spinning on the podium. The car matters: weight and steering lock change how it drives.',
+      ar: 'ست سيارات للاختيار: سترايكر GT، وسول رودستر، وأورا EV، وسيتي هاتش، وريترو بَغ، وكارغو فان — لكل منها مواصفات وتقييمات، تدور على المنصة. السيارة مهمة: الوزن وقفل التوجيه يغيّران طريقة القيادة.',
+    },
+  },
+  {
+    type: 'image',
+    src: 'images/Projects/LumiCityRush/screenshot3.webp',
+    title: { en: 'Pick a Mode', ar: 'اختر النمط' },
+    desc: {
+      en: 'Six modes, each a different Lumi job: Deliver, Free Roam, Perfect Handover, Landmark Run, Lumi Quiz and Fleet Recovery. Every card runs a live 3D preview using the car you picked.',
+      ar: 'ستة أنماط، كلٌّ منها وظيفة مختلفة من وظائف لومي: التوصيل، والتجوّل الحر، والتسليم المثالي، وسباق المعالم، واختبار لومي، واستعادة الأسطول. كل بطاقة تعرض معاينة حية ثلاثية الأبعاد بسيارتك المختارة.',
+    },
+  },
+  {
+    type: 'image',
+    src: 'images/Projects/LumiCityRush/screenshot4.webp',
+    title: { en: 'Deliver — First Job', ar: 'التوصيل — المهمة الأولى' },
+    desc: {
+      en: 'A Deliver run in daylight: the job ticket top-right (Ahmed S., Diriyah), the clock top-centre, the minimap bottom-left. Step one is getting into the Striker GT the job names.',
+      ar: 'جولة توصيل في النهار: تذكرة المهمة أعلى اليمين (أحمد س.، الدرعية)، والساعة في الأعلى، والخريطة المصغّرة أسفل اليسار. الخطوة الأولى ركوب السترايكر GT التي تطلبها المهمة.',
+    },
+  },
+  {
+    type: 'image',
+    src: 'images/Projects/LumiCityRush/screenshot5.webp',
+    title: { en: 'Perfect Handover — Parking Bays', ar: 'التسليم المثالي — مواقف السيارات' },
+    desc: {
+      en: 'Precision parking scored live: the depot bay earned 82% (92% straight, 36 cm off, two stars) before Bay 2, a parallel park between two cars. Angle, centring, time and every scrape count.',
+      ar: 'ركن دقيق يُحتسب مباشرة: موقف المستودع أخذ ٨٢٪ (٩٢٪ مستقيم، ٣٦ سم بعيد، نجمتان) قبل الموقف الثاني، وهو ركن موازٍ بين سيارتين. الزاوية والتوسّط والوقت وكل خدش تُحتسب.',
+    },
+  },
+  {
+    type: 'image',
+    src: 'images/Projects/LumiCityRush/screenshot6.webp',
+    title: { en: 'Job Complete', ar: 'اكتمال المهمة' },
+    desc: {
+      en: 'Job 1 complete in Olaya with three stars: Lumi walks the keys to the customer in person. On time, clean and fast is how a perfect shift is scored — nine stars in all.',
+      ar: 'اكتملت المهمة الأولى في العليا بثلاث نجوم: لومي يسلّم المفاتيح للعميل بنفسه. في الوقت وبدون أضرار وبسرعة — هكذا تُحتسب الوردية المثالية، تسع نجوم في المجموع.',
+    },
+  },
+  {
+    type: 'image',
+    src: 'images/Projects/LumiCityRush/screenshot7.webp',
+    title: { en: 'Night Shift in Arabic', ar: 'وردية ليلية بالعربية' },
+    desc: {
+      en: 'The same Deliver job at night in Arabic: Saudi colloquial job ticket, HUD, minimap and prompts, lit windows and headlights. About 500 phrases run in colloquial Arabic.',
+      ar: 'مهمة التوصيل نفسها ليلاً بالعربية: تذكرة مهمة وواجهة وخريطة مصغّرة وتنبيهات باللهجة السعودية، مع نوافذ مضيئة وأضواء أمامية. نحو ٥٠٠ عبارة تجري بالعربية العامية السعودية.',
+    },
+  },
+  {
+    type: 'image',
+    src: 'images/Projects/LumiCityRush/screenshot8.webp',
+    title: { en: 'The Full Map', ar: 'الخريطة الكاملة' },
+    desc: {
+      en: 'The full map in Arabic — Lumi District with the airport at the top — zoomed to the depot, with the job car, the customer and far objectives pinned. Pan, zoom and re-centre without pausing the run.',
+      ar: 'الخريطة الكاملة بالعربية — حي لومي والمطار في الأعلى — مكبّرة على المستودع، مع سيارة المهمة والعميل والأهداف البعيدة مثبتة. حرّك وكبّر وأعد التوسيط دون إيقاف الجولة.',
     },
   },
 ]
@@ -474,6 +540,30 @@ export const projects: Project[] = [
       { kind: 'release', href: 'https://github.com/trookish/MasarFlow/releases/latest' },
     ],
     gallery: masarflowGallery,
+  },
+  {
+    id: 'lumi-city-rush',
+    title: { en: 'Lumi City Rush', ar: 'لومي سيتي رش' },
+    description: {
+      en: 'A 90-second arcade driving game built in Unity during my Enterprise Applications COOP at Lumi Car Rental, designed as one tile in the employee dashboard. As Lumi the mascot you do Lumi’s own jobs across a cartoon Riyadh — Deliver, Free Roam, Perfect Handover, Landmark Run, Lumi Quiz and Fleet Recovery — with six cars, four difficulty levels, day and night, and about 500 phrases in Saudi colloquial Arabic. Keyboard, PlayStation pad, touch or steering wheel; no account and no network calls, and best scores stay in the player’s own browser.',
+      ar: 'لعبة قيادة سريعة مدتها ٩٠ ثانية مبنية بـ Unity خلال تدريبي التعاوني في تطبيقات المؤسسات لدى لومي لتأجير السيارات، ومصممة كبلاطة واحدة في لوحة تحكم الموظفين. بصفتك لومي التميمة تؤدي وظائف لومي نفسها في رياض كرتونية — التوصيل، والتجول الحر، والتسليم المثالي، وسباق المعالم، واختبار لومي، واستعادة الأسطول — مع ست سيارات وأربع درجات صعوبة وليل ونهار ونحو ٥٠٠ عبارة بالعامية السعودية. بلوحة مفاتيح أو يد تحكم أو لمس أو عجلة قيادة؛ بلا حساب وبلا اتصال بالشبكة، وأفضل النتائج تبقى في متصفحك.',
+    },
+    cover: 'images/Projects/LumiCityRush.webp',
+    disciplines: ['game'],
+    badge: { en: 'NEW', ar: 'جديد' },
+    tags: [
+      { en: 'Unity 6000.6', ar: 'Unity 6000.6' },
+      { en: 'C#', ar: 'C#' },
+      { en: 'URP', ar: 'URP' },
+      { en: 'Arcade Driving', ar: 'قيادة سريعة' },
+      { en: 'Arabic · English', ar: 'العربية · الإنجليزية' },
+      { en: 'Windows + Web', ar: 'ويندوز + ويب' },
+    ],
+    note: {
+      en: 'Built in 17 days at Lumi and shipped with Windows and browser builds; the browser build is about 22 MB of static files with no backend and no data leaving the machine.',
+      ar: 'بُنيت في ١٧ يوماً لدى لومي وسُلّمت بنسختي ويندوز ومتصفح؛ نسخة المتصفح نحو ٢٢ ميغابايت من الملفات الثابتة بلا خادم وبلا أي بيانات تغادر الجهاز.',
+    },
+    gallery: lumiGallery,
   },
   {
     id: 'dungeon-puzzle',
@@ -671,12 +761,11 @@ export const projects: Project[] = [
     id: 'saudi-plate-predictor',
     title: { en: 'Saudi Plate Price Predictor & Calculator', ar: 'متوقع وحاسبة أسعار اللوحات السعودية' },
     description: {
-      en: 'Prices Saudi distinguished license plates from Absher auction data. It polls both public auction feeds on a fixed schedule, keeps a permanent SQLite history, and estimates what a plate typically closes at and where a live listing will end, each with a likely and a wide range. Four surfaces read the same model — a Windows launcher, a web console with market, price-list and accuracy views, a single-plate calculator, and the terminal. English and Arabic throughout.',
-      ar: 'يقدّر أسعار اللوحات المميزة السعودية من بيانات مزاد أبشر: يجمع من خلاصتي المزاد العامتين وفق جدول ثابت، ويحفظ تاريخاً دائماً في SQLite، ويقدّر السعر الذي تُغلق عليه اللوحة عادةً وأين تنتهي المزايدة الجارية، ولكل تقدير نطاق مرجّح ونطاق واسع. أربع واجهات تقرأ النموذج نفسه — لانشر لويندوز، ووحدة تحكم ويب فيها عروض السوق وقوائم الأسعار والدقة، وحاسبة للوحة واحدة، والطرفية — بالعربية والإنجليزية.',
+      en: 'Prices Saudi distinguished license plates from Absher auction data, built during my Enterprise Applications COOP at Lumi. It polls both public feeds every five minutes — every 15 seconds only in a listing’s final minutes — keeps every raw response in a permanent SQLite history archived in Git, and estimates what a plate typically closes at and where a live listing will end, each with a likely and a wide range. Four surfaces read the same model — a Windows launcher, a web console with market, price-list and accuracy views, a single-plate calculator, and the terminal — and uploaded .csv, .xlsx or .json lists are priced plate by plate, declining any plate it cannot defend. English and Arabic throughout.',
+      ar: 'يقدّر أسعار اللوحات المميزة السعودية من بيانات مزاد أبشر، وبُني خلال تدريبي التعاوني في تطبيقات المؤسسات لدى لومي. يجمع من الخلاصتين العامتين كل خمس دقائق — وكل ١٥ ثانية فقط في الدقائق الأخيرة من عمر الإعلان — ويحفظ كل استجابة خام في تاريخ SQLite دائم مؤرشف في Git، ويقدّر السعر الذي تُغلق عليه اللوحة عادةً وأين تنتهي المزايدة الجارية، ولكل تقدير نطاق مرجّح ونطاق واسع. أربع واجهات تقرأ النموذج نفسه — لانشر لويندوز، ووحدة تحكم ويب فيها عروض السوق وقوائم الأسعار والدقة، وحاسبة للوحة واحدة، والطرفية — والقوائم المرفوعة بصيغ .csv و.xlsx و.json تُسعّر لوحةً لوحة، ويُرفض ما لا يمكن الدفاع عنه. بالعربية والإنجليزية.',
     },
     cover: 'images/Projects/SaudiPlatePricePredictor.webp',
     disciplines: ['ai', 'swe'],
-    badge: { en: 'In Development', ar: 'قيد التطوير' },
     tags: [
       { en: 'Python', ar: 'Python' },
       { en: 'Machine Learning', ar: 'تعلّم الآلة' },

@@ -2514,9 +2514,18 @@ html[dir='rtl'] .hud-bar-fill {
   border-radius: 8px;
 }
 
-/* Arabic plate letters stay joined: tracking is a Latin habit and splits the word */
-html[dir='rtl'] .calc-plate-value {
+/* The plate face shows both scripts at once: Latin letters on one line, Arabic on
+   the next. Arabic letters stay untracked — tracking is a Latin habit and splits
+   the letters apart — and always render in an Arabic-capable stack. */
+.calc-plate-value-ar {
   font-family: 'Segoe UI', 'Noto Naskh Arabic', 'Geeza Pro', system-ui, sans-serif;
   letter-spacing: 0;
-  font-size: 1.9rem;
+  font-size: 1.35rem;
+  line-height: 1.2;
+}
+
+@media (max-width: 640px) {
+  .calc-plate-value-ar {
+    font-size: 1.1rem;
+  }
 }

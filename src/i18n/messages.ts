@@ -82,8 +82,8 @@ export const messages = {
   case_sec_video: { en: 'How it runs', ar: 'كيف يعمل' } satisfies L,
   calc_title: { en: 'Plate calculator', ar: 'حاسبة اللوحة' } satisfies L,
   calc_note: {
-    en: 'Runs entirely in this page against the exported model. No request leaves the browser.',
-    ar: 'تعمل داخل هذه الصفحة على النموذج المصدَّر. لا يخرج أي طلب من المتصفح.',
+    en: 'Runs entirely in this page against the exported model — the plate is entered as printed, in Latin and Arabic together. No request leaves the browser.',
+    ar: 'تعمل داخل هذه الصفحة على النموذج المصدَّر — وتُدخل اللوحة كما تُطبع، باللاتينية والعربية معاً. لا يخرج أي طلب من المتصفح.',
   } satisfies L,
   calc_digits: { en: 'Digits', ar: 'الأرقام' } satisfies L,
   calc_letters: { en: 'Letters', ar: 'الحروف' } satisfies L,
@@ -92,8 +92,8 @@ export const messages = {
     ar: 'من ١ إلى ٣ حروف من حروف اللوحة السعودية.',
   } satisfies L,
   calc_accuracy: {
-    en: 'This browser build scores a typical error of ×1.49 across the plates it was tested on; the server-side model scores ×1.35.',
-    ar: 'يسجّل هذا البناء في المتصفح خطأً معتاداً ×١٫٤٩ على اللوحات التي اختُبر عليها، بينما يسجّل النموذج على الخادم ×١٫٣٥.',
+    en: 'This calculator runs a distilled browser export of fair-price-v4 (trained through 2026-11-03), typical error ×1.49 on the plates it was tested on. The current production model is fair-price-v5, typical error ×1.34.',
+    ar: 'تعمل هذه الحاسبة على تصدير متصفح مقطّر من fair-price-v4 (مدرب حتى ٢٠٢٦-١١-٠٣) بخطأ معتاد ×١٫٤٩ على اللوحات التي اختُبرت عليها، بينما نموذج الإنتاج الحالي fair-price-v5 بخطأ معتاد ×١٫٣٤.',
   } satisfies L,
   calc_market: { en: 'Market', ar: 'السوق' } satisfies L,
   calc_market_mvp: { en: 'Marketplace', ar: 'سوق العروض' } satisfies L,

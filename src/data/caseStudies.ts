@@ -29,8 +29,8 @@ const plateStudy: CaseStudy = {
   projectId: 'saudi-plate-predictor',
   eyebrow: { en: 'Case study', ar: 'دراسة حالة' },
   summary: {
-    en: 'A pricing model for Saudi distinguished license plates, built on public Absher auction data: collector, permanent history, model, and four surfaces that read it. The code is private, so this page documents what it does and what it measurably gets right.',
-    ar: 'نموذج لتسعير اللوحات المميزة السعودية مبني على بيانات مزاد أبشر العامة: جامع، وتاريخ دائم، ونموذج، وأربع واجهات تقرأ منه. الشيفرة خاصة، لذا توثّق هذه الصفحة ما يفعله النموذج وما يصيبه بدقة قابلة للقياس.',
+    en: 'A pricing model for Saudi distinguished license plates, built on public Absher auction data during my Enterprise Applications COOP at Lumi: collector, permanent history, model, and four surfaces that read it. The code is private, so this page documents what it does and what it measurably gets right. The current production model is fair-price-v5, on the 14 November 2026 snapshot.',
+    ar: 'نموذج لتسعير اللوحات المميزة السعودية مبني على بيانات مزاد أبشر العامة خلال تدريبي التعاوني في تطبيقات المؤسسات لدى لومي: جامع، وتاريخ دائم، ونموذج، وأربع واجهات تقرأ منه. الشيفرة خاصة، لذا توثّق هذه الصفحة ما يفعله النموذج وما يصيبه بدقة قابلة للقياس. نموذج الإنتاج الحالي هو fair-price-v5 على لقطة 14 نوفمبر 2026.',
   },
   sections: [
     {
@@ -52,12 +52,12 @@ const plateStudy: CaseStudy = {
       label: { en: 'The data', ar: 'البيانات' },
       paragraphs: [
         {
-          en: 'Two public Absher auction feeds are polled on a fixed schedule. Every observation is written to SQLite with a source and a data-type column, so an observed close can always be told apart from a derived value; a provenance audit fails the run when a plate row arrives without them.',
-          ar: 'يُستقصى مصدران عامان من مزاد أبشر وفق جدول ثابت. تُكتب كل مشاهدة في SQLite مع عمودَي المصدر ونوع البيانات، فيبقى سعر الإغلاق المرصود متميزاً عن أي قيمة مشتقة، ويفشل تدقيق المصدر عند وصول صف لوحة بلا هذين العمودين.',
+          en: 'Two public Absher auction feeds — Marketplace and eAuction — are polled every five minutes, never faster than once a minute, and every 15 seconds only in a listing’s final minutes, to catch its last price. Every raw response is kept, and every observation is written to SQLite with a source and a data-type column, so an observed close can always be told apart from a derived value; a provenance audit fails the run when a plate row arrives without them.',
+          ar: 'يُستقصى مصدران عامان من مزاد أبشر — السوق والمزاد الإلكتروني — كل خمس دقائق، ولا أسرع من مرة كل دقيقة أبداً، وكل ١٥ ثانية فقط في الدقائق الأخيرة من عمر الإعلان، لالتقاط سعره الأخير. تُحفظ كل استجابة خام، وتُكتب كل مشاهدة في SQLite مع عمودَي المصدر ونوع البيانات، فيبقى سعر الإغلاق المرصود متميزاً عن أي قيمة مشتقة، ويفشل تدقيق المصدر عند وصول صف لوحة بلا هذين العمودين.',
         },
         {
-          en: 'History is append-only. A listing that disappears from the feed is kept, which is what makes closing prices usable later: the observation is never overwritten by the next poll.',
-          ar: 'التاريخ تراكمي لا يُعاد كتابته. العرض الذي يختفي من المصدر يبقى محفوظاً، وهذا ما يجعل أسعار الإغلاق قابلة للاستخدام لاحقاً: لا تُمحى المشاهدة عند الاستقصاء التالي.',
+          en: 'History is append-only and archived in Git, so a fresh clone or a second PC restores it before collecting. A listing that disappears from the feed is kept, which is what makes closing prices usable later: the observation is never overwritten by the next poll.',
+          ar: 'التاريخ تراكمي لا يُعاد كتابته ومؤرشف في Git، ليتسنى لنسخة جديدة أو جهاز ثانٍ استعادته قبل بدء الجمع. العرض الذي يختفي من المصدر يبقى محفوظاً، وهذا ما يجعل أسعار الإغلاق قابلة للاستخدام لاحقاً: لا تُمحى المشاهدة عند الاستقصاء التالي.',
         },
         {
           en: 'Plates are normalised before anything else. Letters are stored in Arabic reading order and printed in reverse — ك و ي is stored UKV and shown VKU — so a plate typed in either script resolves to one key.',
@@ -87,7 +87,10 @@ const plateStudy: CaseStudy = {
         {
           label: { en: 'Surfaces', ar: 'الواجهات' },
           value: { en: 'Launcher, web console, calculator, terminal', ar: 'لانشر، ووحدة تحكم ويب، وحاسبة، والطرفية' },
-          note: { en: 'All read one valuation API', ar: 'جميعها تقرأ واجهة تقييم واحدة' },
+          note: {
+            en: 'All read one valuation API; uploaded .csv, .xlsx and .json lists are priced plate by plate',
+            ar: 'جميعها تقرأ واجهة تقييم واحدة؛ والقوائم المرفوعة بصيغ .csv و.xlsx و.json تُسعّر لوحةً لوحة',
+          },
         },
       ],
     },
@@ -104,8 +107,12 @@ const plateStudy: CaseStudy = {
           ar: 'يعيد كل تقدير سعر إغلاق معتاداً مع نطاقين: نطاق مرجّح يستهدف تغطية ٥٠٪ ونطاق واسع يستهدف ٩٠٪. ويحمل كل نطاق التغطية التي قاسها فعلاً، فيكون النطاق ادعاءً مختبَراً لا زخرفة.',
         },
         {
-          en: 'For a listing that is live, a separate expected-final estimate uses the observed bid ladder, the hours left and the opening price, and reports its own method and status instead of passing as a measured close.',
-          ar: 'أما العرض الجاري فيقدّره حساب منفصل لسعر الإغلاق المتوقع يعتمد سلم المزايدة المرصود والساعات المتبقية وسعر الافتتاح، ويعلن طريقته وحالته بدل أن يبدو كسعر إغلاق مقيس.',
+          en: 'Version 5 counts one sale once: a duplicate eAuction record inside 24 hours is dropped, and a Marketplace plate listed again leans halfway — in log terms — on its own earlier close. Both changes ship only when the same walk-forward A/B on identical held-out plates clears the interval check, which is how v5 was accepted over v4.',
+          ar: 'الإصدار الخامس يحسب البيع مرة واحدة: يُحذف سجل المزاد الإلكتروني المكرر خلال ٢٤ ساعة، واللوحة المعاد عرضها في السوق تميل في المنتصف — على السلم اللوغاريتمي — إلى سعر إغلاقها السابق. ولا يُعتمد أيٌّ من التغييرين إلا إذا اجتاز اختبار A/B نفسه على اللوحات المستبعَدة ذاتها فحصَ المجال، وبه اعتُمد الخامس على الرابع.',
+        },
+        {
+          en: 'For a listing that is live, a separate expected-final estimate uses the observed bid ladder, the hours left and the opening price, and reports its own method and status instead of passing as a measured close. On Marketplace the current expected-final model (final-price-v2) beats the current price, the fair-value pull and the cell median in walk-forward testing; eAuction stays a labelled rough guide until its model clears every baseline.',
+          ar: 'أما العرض الجاري فيقدّره حساب منفصل لسعر الإغلاق المتوقع يعتمد سلم المزايدة المرصود والساعات المتبقية وسعر الافتتاح، ويعلن طريقته وحالته بدل أن يبدو كسعر إغلاق مقيس. وفي السوق يتفوّق نموذج السعر النهائي المتوقع الحالي (final-price-v2) في الاختبار التتابعي على السعر الحالي وسحب القيمة العادلة ووسيط الخلية؛ أما المزاد الإلكتروني فيبقى دليلاً تقريبياً موسوماً حتى يجتاز نموذجه كل خطوط الأساس.',
         },
       ],
     },
@@ -114,29 +121,30 @@ const plateStudy: CaseStudy = {
       label: { en: 'What it measures', ar: 'ما يقيسه' },
       paragraphs: [
         {
-          en: 'Every answer the model gives carries its own evidence block: plates tested, the typical error factor, the coverage each band achieved, the model version and the date it was trained through. The figures below are that block for model fair-price-v4, trained through 2026-11-03, measured on 2,001 plates held out of training.',
-          ar: 'ترافق كل إجابة كتلة أدلتها: عدد اللوحات المختبَرة، ومعامل الخطأ المعتاد، والتغطية التي حققها كل نطاق، وإصدار النموذج وتاريخ التدريب. الأرقام أدناه هي تلك الكتلة للنموذج fair-price-v4 حتى ٢٠٢٦-١١-٠٣، مقيسة على ٢٠٠١ لوحة مستبعدة من التدريب.',
+          en: 'Every answer the model gives carries its own evidence block: plates tested, the typical error factor, the coverage each band achieved, the model version and the date it was trained through. The figures below are that block for the current production model, fair-price-v5 on the 2026-11-14 snapshot: a typical error of ×1.34 against ×1.43 for a rule that prices by digit count alone — 23% lower average error on 2,022 unseen plates in 34 walk-forward folds, learned from 2,219 closed listings that drew a bid.',
+          ar: 'ترافق كل إجابة كتلة أدلتها: عدد اللوحات المختبَرة، ومعامل الخطأ المعتاد، والتغطية التي حققها كل نطاق، وإصدار النموذج وتاريخ التدريب. الأرقام أدناه هي تلك الكتلة لنموذج الإنتاج الحالي fair-price-v5 على لقطة 2026-11-14: خطأ معتاد ×1.34 مقابل ×1.43 لقاعدة تسعّر بعدد الأرقام وحده — أي خطأ متوسط أقل بنسبة ٢٣٪ على ٢٠٢٢ لوحة غير مرئية في ٣٤ طية اختبار تتابعي، متعلماً من ٢٢١٩ إعلاناً مغلقاً نال مزايدة.',
         },
       ],
       facts: [
         {
           label: { en: 'Plates held out', ar: 'لوحات مستبعدة' },
-          value: { en: '2,001', ar: '٢٠٠١' },
+          value: { en: '2,022', ar: '٢٠٢٢' },
+          note: { en: '34 walk-forward folds', ar: '٣٤ طية اختبار تتابعي' },
         },
         {
           label: { en: 'Typical error', ar: 'الخطأ المعتاد' },
-          value: { en: '×1.35', ar: '×١٫٣٥' },
-          note: { en: 'Estimated against actual closing price', ar: 'التقدير مقابل سعر الإغلاق الفعلي' },
+          value: { en: '×1.34', ar: '×١٫٣٤' },
+          note: { en: 'Against ×1.43 for digit count alone', ar: 'مقابل ×١٫٤٣ لعدد الأرقام وحده' },
         },
         {
           label: { en: 'Wide band coverage', ar: 'تغطية النطاق الواسع' },
-          value: { en: '91–93%', ar: '٩١–٩٣٪' },
-          note: { en: 'Held per digit count, target 90%', ar: 'محققة لكل عدد أرقام، الهدف ٩٠٪' },
+          value: { en: '92.0%', ar: '٩٢٫٠٪' },
+          note: { en: 'Of 1,939 walk-forward closes, target 90%', ar: 'من ١٩٣٩ إغلاقاً تتابعياً، الهدف ٩٠٪' },
         },
         {
-          label: { en: 'Rank correlation', ar: 'ارتباط الترتيب' },
-          value: { en: '0.78', ar: '٠٫٧٨' },
-          note: { en: 'Against the segment-median baseline at 0.63', ar: 'مقابل خط أساس وسيط القطاع ٠٫٦٣' },
+          label: { en: 'Likely band coverage', ar: 'تغطية النطاق المرجّح' },
+          value: { en: '54%', ar: '٥٤٪' },
+          note: { en: 'Aim is one in two (50%)', ar: 'الهدف واحد من اثنين (٥٠٪)' },
         },
       ],
     },
@@ -155,6 +163,10 @@ const plateStudy: CaseStudy = {
         {
           en: 'Headlines and service descriptions are not treated as sales evidence. Only recorded closes feed the statistics, and market commentary is shown with its source links and retrieval dates.',
           ar: 'لا تُعامَل العناوين ووصوف الخدمة كأدلة بيع. الإحصاءات تُبنى على أسعار الإغلاق المسجّلة فقط، ويُعرض تعليق السوق بروابط مصادره وتواريخ استرجاعه.',
+        },
+        {
+          en: 'Uploaded price lists follow the same rule: a plate the model cannot defend a price for is declined with the reason stated, never given a number to fill the row.',
+          ar: 'قوائم الأسعار المرفوعة تخضع للقاعدة نفسها: اللوحة التي لا يستطيع النموذج الدفاع عن سعرها تُرفض مع بيان السبب، ولا تُمنح رقماً لمجرد ملء الصف.',
         },
       ],
     },
