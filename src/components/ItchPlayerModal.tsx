@@ -2,8 +2,13 @@ import { useEffect, useRef } from 'react'
 import { useI18n } from '../i18n/LanguageContext'
 import { useOverlay } from '../ui/OverlayContext'
 
-/** The game's itch.io embed endpoint (game 5571707, Lumi City Rush by trookish). */
-const ITCH_EMBED_URL = 'https://itch.io/embed/5571707'
+/**
+ * The game's direct html5 player URL on itch's CDN (upload 21283386) — the same
+ * frame the itch game page itself embeds. The public /embed/<id> endpoint only
+ * serves a widget card with a "Play on itch.io" button, which would navigate away.
+ * If the game is re-uploaded on itch, this upload id changes and must be refreshed.
+ */
+const ITCH_EMBED_URL = 'https://html-classic.itch.zone/html/21283386/index.html'
 const ITCH_PAGE_URL = 'https://trookish.itch.io/lumi-city-rush'
 
 /**
