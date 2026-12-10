@@ -11,7 +11,7 @@ export function Skills() {
   const duration = Math.max(18, Math.round(marqueeItems.length * 1.1))
 
   return (
-    <Section id="skills" num="04" titleKey="skills_title" subtitleKey="skills_subtitle">
+    <Section id="skills" num="05" titleKey="skills_title" subtitleKey="skills_subtitle">
       <div className="marquee always-run mb-8" style={{ ['--marquee-duration' as string]: `${duration}s` }}>
         <div className="marquee-track">
           {[...marqueeItems, ...marqueeItems].map((item, i) => (

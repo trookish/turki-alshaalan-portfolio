@@ -50,8 +50,8 @@ function Pages() {
         <About />
         <Projects />
         <Experience />
-        <Skills />
         <Education />
+        <Skills />
         <Certifications />
         <Achievements />
         <Contact />

@@ -10,7 +10,7 @@ export const educationTracks: EducationTrack[] = [
           en: 'Imam Muhammad ibn Saud Islamic University',
           ar: 'جامعة الإمام محمد بن سعود الإسلامية',
         },
-        date: { en: 'Dec 2022 - Jul 2026', ar: 'ديسمبر 2022 - يوليو 2026' },
+        date: { en: 'Dec 2022 - Jan 2027', ar: 'ديسمبر 2022 - يناير 2027' },
         detail: { en: 'Grade: 4.16', ar: 'المعدل: 4.16' },
         logo: 'images/Logos/LogoI_of_Imam_Mohammad_Ibn_Saud_Islamic_University.webp',
         activities: [

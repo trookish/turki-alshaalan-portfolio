@@ -7,7 +7,7 @@ export function Education() {
   const { b, t } = useI18n()
 
   return (
-    <Section id="education" num="05" titleKey="education_title" subtitleKey="education_subtitle">
+    <Section id="education" num="04" titleKey="education_title" subtitleKey="education_subtitle">
       <div className="education-columns grid gap-5 md:grid-cols-2">
         {educationTracks.map((track, i) => (
           <div key={track.title.en}>

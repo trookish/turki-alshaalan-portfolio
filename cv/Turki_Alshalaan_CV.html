@@ -10,22 +10,35 @@
 <meta charset="utf-8">
 <title>Turki Alshaalan — CV</title>
 <style>
-  @page { size: A4; margin: 11mm 13mm 10mm; }
+  @page { size: A4; margin: 10mm 12mm 9.5mm; }
+
+  :root {
+    --ink: #14202b;
+    --ink2: #26313a;
+    --muted: #5b6a75;
+    --accent: #0e7a5f;
+    --accent-dark: #0a5c48;
+    --band: #eef3f1;
+    --line: #d9e2de;
+  }
 
   * { box-sizing: border-box; }
   html, body { margin: 0; padding: 0; }
   body {
-    font-family: Arial, Helvetica, "Segoe UI", sans-serif;
-    font-size: 9.9pt;
-    line-height: 1.42;
-    color: #000;
+    font-family: "Segoe UI", Arial, Helvetica, sans-serif;
+    font-size: 9.8pt;
+    line-height: 1.4;
+    color: var(--ink2);
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
 
   /* ---------- header ---------- */
-  .name { font-size: 26pt; font-weight: 700; letter-spacing: -0.3px; line-height: 1.05; margin: 0; }
-  .tagline { font-size: 10.4pt; color: #222; margin: 4px 0 0; }
+  .name { font-size: 26pt; font-weight: 800; letter-spacing: -0.3px; line-height: 1.05; margin: 0; color: var(--ink); }
+  .tagline {
+    font-size: 9.6pt; font-weight: 600; letter-spacing: 1.6px; text-transform: uppercase;
+    color: var(--accent-dark); margin: 5px 0 0;
+  }
   .contact {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -40,18 +53,32 @@
   /* ---------- sections ---------- */
   h2 {
     font-size: 10.8pt;
-    font-weight: 700;
-    letter-spacing: 0.7px;
+    font-weight: 800;
+    letter-spacing: 1.8px;
     text-transform: uppercase;
+    color: var(--ink);
     margin: 11px 0 6px;
-    padding-bottom: 2.5px;
-    border-bottom: 1.6px solid #000;
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     break-after: avoid;
   }
-  h2 svg { flex: 0 0 auto; }
+  h2 .num {
+    color: #fff;
+    background: var(--accent);
+    font-size: 8pt;
+    font-weight: 700;
+    letter-spacing: 0;
+    border-radius: 3px;
+    padding: 2px 6px;
+    line-height: 1.2;
+  }
+  h2::after {
+    content: "";
+    flex: 1;
+    height: 1.4px;
+    background: var(--line);
+  }
 
   .new-page { break-before: page; }
   .keep { break-inside: avoid; }
@@ -62,40 +89,66 @@
   .entry { margin-bottom: 8px; break-inside: avoid; }
   .entry:last-child { margin-bottom: 0; }
   .entry-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
-  .entry-title { font-weight: 700; font-size: 10.1pt; }
-  .entry-date { font-size: 8.9pt; color: #333; white-space: nowrap; }
-  .entry-sub { font-size: 9.1pt; color: #333; }
+  .entry-title { font-weight: 700; font-size: 10.1pt; color: var(--ink); }
+  .entry-date {
+    font-size: 8.4pt; font-weight: 700; color: var(--accent-dark); white-space: nowrap;
+    background: var(--band); border-radius: 999px; padding: 1.5px 8px;
+  }
+  .entry-sub { font-size: 9.1pt; color: var(--muted); }
   .entry-body { margin-top: 1px; }
+  .exp-body { border-left: 2.5px solid var(--accent); padding-left: 10px; }
 
-  .proj { margin-bottom: 4.5px; break-inside: avoid; }
-  .proj-name { font-weight: 700; }
-  .proj-tech { color: #333; font-size: 8.9pt; }
+  .proj { margin-bottom: 3.5px; break-inside: avoid; }
+  .proj-name { font-weight: 700; color: var(--ink); }
+  .chip {
+    display: inline-block;
+    font-size: 7.8pt;
+    font-weight: 600;
+    color: var(--accent-dark);
+    background: #f2f7f4;
+    border: 0.5px solid var(--line);
+    border-radius: 999px;
+    padding: 0.5px 6px;
+    margin: 1px 3px 0 0;
+    line-height: 1.35;
+  }
   .proj-group {
-    font-weight: 700;
-    font-size: 9.4pt;
-    letter-spacing: 0.6px;
+    font-weight: 800;
+    font-size: 9.2pt;
+    letter-spacing: 1.2px;
     text-transform: uppercase;
-    background: #ededed;
-    padding: 3px 7px;
-    margin: 11px 0 6px;
+    color: var(--accent-dark);
+    background: var(--band);
+    border-left: 3px solid var(--accent);
+    padding: 3px 8px;
+    margin: 9px 0 5px;
     break-after: avoid;
   }
   .proj-group:first-child { margin-top: 0; }
 
-  .skills div { margin-bottom: 5px; }
-  .skills b { font-weight: 700; }
+  .skills { display: grid; grid-template-columns: 1fr 1fr; column-gap: 8mm; }
+  .skills div { margin-bottom: 4px; break-inside: avoid; }
+  .skills b { font-weight: 700; color: var(--ink); }
 
   .certs div, .ach div { margin-bottom: 2.5px; break-inside: avoid; }
-  .ach b { font-weight: 700; }
+  .ach b { font-weight: 700; color: var(--ink); }
 
-  .langs { display: grid; grid-template-columns: 1fr 1fr; }
+  .langs { display: flex; gap: 10px; }
+  .langs span {
+    border: 0.5px solid var(--line);
+    border-radius: 999px;
+    padding: 2px 10px;
+    font-weight: 600;
+    background: #f7faf8;
+  }
+  .langs b { color: var(--accent-dark); }
 </style>
 </head>
 <body>
 
 <header>
   <h1 class="name">Turki Alshaalan</h1>
-  <p class="tagline">Information Technology Graduate · Game Developer · AI &amp; Software Developer</p>
+  <p class="tagline">Information Technology Student · Game Developer · AI &amp; Software Developer</p>
   <div class="contact">
     <span><svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor"><path d="M2 4h20v16H2V4zm2.4 1.8L12 11.3l7.6-5.5H4.4zM20 7.6l-8 5.8-8-5.8V19h16V7.6z"/></svg>trookishgamedev@gmail.com</span>
     <span><svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor"><path d="M6.6 10.8c1.4 2.8 3.8 5.1 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.2.4 2.4.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1C10.6 21 3 13.4 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.4 0 .8-.2 1l-2.3 2.2z"/></svg>+966 53 184 9801</span>
@@ -107,80 +160,68 @@
 </header>
 
 <section>
-  <h2><svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><path d="M6 2h8l6 6v14H6V2zm7 1.5V9h5.5L13 3.5zM8 12h8v1.5H8V12zm0 3.5h8V17H8v-1.5z"/></svg>Summary</h2>
-  <p>Information Technology graduate from Imam Muhammad ibn Saud Islamic University (GPA 4.16). Completed a COOP internship as an IT Intern in Enterprise Applications at Lumi Car Rental in Riyadh, where I built and shipped two projects — a machine-learning pricing system for Saudi license plates and a Unity driving game for the employee dashboard — working with AI-assisted development workflows throughout.</p>
+  <h2><span class="num">01</span>Summary</h2>
+  <p>Information Technology student at Imam Muhammad ibn Saud Islamic University (GPA 4.16), graduating in January 2027. Completed a COOP internship as an IT Intern in Enterprise Applications at Lumi Car Rental in Riyadh, where I built and shipped two projects — a machine-learning pricing system for Saudi license plates and a Unity driving game for the employee dashboard — working with AI-assisted development workflows throughout.</p>
 </section>
 
 <section>
-  <h2><svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><path d="M10 2h4a2 2 0 0 1 2 2v2h4a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h4V4a2 2 0 0 1 2-2zm0 4h4V4h-4v2z"/></svg>Experience</h2>
+  <h2><span class="num">02</span>Experience</h2>
   <div class="entry">
     <div class="entry-head">
       <span class="entry-title">Enterprise Applications Intern — Lumi Car Rental</span>
       <span class="entry-date">Aug 2026 – Dec 2026</span>
     </div>
     <div class="entry-sub">Riyadh, Saudi Arabia · On-site · COOP placement, completed</div>
-    <p class="entry-body">Built and shipped two projects with AI-assisted development workflows: the Saudi Plate Price Predictor &amp; Calculator (Python, scikit-learn, SQLite) and Lumi City Rush (Unity 6, C#, URP) — see Projects below.</p>
+    <p class="entry-body exp-body">Built and shipped two projects with AI-assisted development workflows: the Saudi Plate Price Predictor &amp; Calculator (Python, scikit-learn, SQLite) and Lumi City Rush (Unity 6, C#, URP) — see Projects below.</p>
   </div>
 </section>
 
 <section>
-  <h2><svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><path d="M3 4h6l2 2h10v14H3V4zm2 4v10h14V8H4z"/></svg>Projects</h2>
+  <h2><span class="num">03</span>Projects</h2>
 
   <div class="proj-group">At Lumi — COOP Internship</div>
 
-  <div class="proj"><span class="proj-name">Saudi Plate Price Predictor &amp; Calculator</span> — ML system pricing Saudi distinguished plates from live Absher data: scheduled collection into a permanent SQLite history, then a typical closing price with likely/wide ranges (walk-forward error ×1.34). Bilingual EN/AR — Windows launcher, web console, calculator, terminal; live calculator in my portfolio. <span class="proj-tech">Python · scikit-learn · SQLite</span></div>
+  <div class="proj"><span class="proj-name">Saudi Plate Price Predictor &amp; Calculator</span> — ML system pricing Saudi distinguished plates from live Absher data: scheduled collection into a permanent SQLite history, then a typical closing price with likely/wide ranges (walk-forward error ×1.34). Bilingual EN/AR — Windows launcher, web console, calculator, terminal; live calculator in my portfolio. <span class="chip">Python</span><span class="chip">scikit-learn</span><span class="chip">SQLite</span></div>
 
-  <div class="proj"><span class="proj-name">Lumi City Rush</span> — 90-second 3D arcade driving game built in 17 days at Lumi: six modes from real Lumi jobs (Deliver, Perfect Handover, Fleet Recovery…), six cars, day/night, Arabic/English (~500 colloquial phrases), no account or network. <span class="proj-tech">Unity 6 · C# · URP · Windows + Web</span></div>
+  <div class="proj"><span class="proj-name">Lumi City Rush</span> — 90-second 3D arcade driving game built in 17 days at Lumi: six modes from real Lumi jobs (Deliver, Perfect Handover, Fleet Recovery…), six cars, day/night, Arabic/English (~500 colloquial phrases), no account or network. <span class="chip">Unity 6</span><span class="chip">C#</span><span class="chip">URP</span><span class="chip">Windows + Web</span></div>
 
   <div class="proj-group">Software &amp; AI</div>
 
-  <div class="proj"><span class="proj-name">MasarFlow</span> — Local-first, AI-native workspace: notes, tasks, specs and chat stay on your machine, with a Python sidecar for embeddings, semantic search and RAG. <span class="proj-tech">Next.js · React · TypeScript · FastAPI · Electron · github.com/trookish/MasarFlow</span></div>
+  <div class="proj"><span class="proj-name">MasarFlow</span> — Local-first, AI-native workspace: notes, tasks, specs and chat stay on your machine, with a Python sidecar for embeddings, semantic search and RAG. <span class="chip">Next.js</span><span class="chip">React</span><span class="chip">TypeScript</span><span class="chip">FastAPI</span><span class="chip">Electron</span><span class="chip">github.com/trookish/MasarFlow</span></div>
 
-  <div class="proj"><span class="proj-name">DocuMind</span> — Open-source Arabic document summarizer that runs on local LLMs through a Streamlit interface. <span class="proj-tech">Python · LLM · Arabic NLP · Streamlit</span></div>
+  <div class="proj"><span class="proj-name">DocuMind</span> — Open-source Arabic document summarizer that runs on local LLMs through a Streamlit interface. <span class="chip">Python</span><span class="chip">LLM</span><span class="chip">Arabic NLP</span><span class="chip">Streamlit</span></div>
 
-  <div class="proj"><span class="proj-name">DragDone</span> — Radial menu for Windows file drags: convert, compress, rename and move files from Explorer. Offline WPF app, Arabic-first with right-to-left support. <span class="proj-tech">C# · WPF · .NET 10 · github.com/trookish/DragDone</span></div>
+  <div class="proj"><span class="proj-name">DragDone</span> — Radial menu for Windows file drags: convert, compress, rename and move files from Explorer. Offline WPF app, Arabic-first with right-to-left support. <span class="chip">C#</span><span class="chip">WPF</span><span class="chip">.NET 10</span><span class="chip">github.com/trookish/DragDone</span></div>
 
-  <div class="proj"><span class="proj-name">SecureCheck</span> — Web platform that checks whether an email or password has appeared in known data breaches, built around a privacy-first query flow. <span class="proj-tech">Python · Flask · REST APIs</span></div>
+  <div class="proj"><span class="proj-name">SecureCheck</span> — Web platform that checks whether an email or password has appeared in known data breaches, built around a privacy-first query flow. <span class="chip">Python</span><span class="chip">Flask</span><span class="chip">REST APIs</span></div>
 
-  <div class="proj"><span class="proj-name">Recipe Hub</span> — Recipe management web app with search, categories, favourites and an admin dashboard. <span class="proj-tech">PHP · MySQL · JavaScript</span></div>
+  <div class="proj"><span class="proj-name">Recipe Hub</span> — Recipe management web app with search, categories, favourites and an admin dashboard. <span class="chip">PHP</span><span class="chip">MySQL</span><span class="chip">JavaScript</span></div>
 
-  <div class="proj"><span class="proj-name">Smart Campus Services</span> — Android app delivering campus announcements, product browsing, cart and contact features over a local database. <span class="proj-tech">Java · Android · SQLite · MVC</span></div>
+  <div class="proj"><span class="proj-name">Smart Campus Services</span> — Android app delivering campus announcements, product browsing, cart and contact features over a local database. <span class="chip">Java</span><span class="chip">Android</span><span class="chip">SQLite</span><span class="chip">MVC</span></div>
 
-  <div class="proj"><span class="proj-name">Restaurant Ordering System</span> — Java application modelling a full ordering flow with tree-structured menus, order queues and stack-based inventory. <span class="proj-tech">Java · Data Structures</span></div>
+  <div class="proj"><span class="proj-name">Restaurant Ordering System</span> — Java application modelling a full ordering flow with tree-structured menus, order queues and stack-based inventory. <span class="chip">Java</span><span class="chip">Data Structures</span></div>
 
   <div class="proj-group">Games</div>
 
-  <div class="proj"><span class="proj-name">Syntax Strike</span> — Graduation project: 3D educational action-RPG teaching Java via in-game coding puzzles, with compiler-integrated combat and AST-based evaluation. <span class="proj-tech">Unity · C# · AST Parsing · Game AI</span></div>
+  <div class="proj"><span class="proj-name">Syntax Strike</span> — Graduation project: 3D educational action-RPG teaching Java via in-game coding puzzles, with compiler-integrated combat and AST-based evaluation. <span class="chip">Unity</span><span class="chip">C#</span><span class="chip">AST Parsing</span><span class="chip">Game AI</span></div>
 
-  <div class="proj"><span class="proj-name">The Scary Library</span> — Jam-winning horror game where an AI enemy hunts the player while they solve book puzzles to escape a haunted library. <span class="proj-tech">Unity · C# · Game AI · trookish.itch.io/scary-library</span></div>
+  <div class="proj"><span class="proj-name">The Scary Library</span> — Jam-winning horror game where an AI enemy hunts the player while they solve book puzzles to escape a haunted library. <span class="chip">Unity</span><span class="chip">C#</span><span class="chip">Game AI</span><span class="chip">trookish.itch.io/scary-library</span></div>
 
-  <div class="proj"><span class="proj-name">The Hidden Kanz</span> — 3D dungeon crawler with wave-based skeleton AI, sword combat and magic abilities. <span class="proj-tech">Unity · C# · Combat Systems</span></div>
+  <div class="proj"><span class="proj-name">The Hidden Kanz</span> — 3D dungeon crawler with wave-based skeleton AI, sword combat and magic abilities. <span class="chip">Unity</span><span class="chip">C#</span><span class="chip">Combat Systems</span></div>
 
-  <div class="proj"><span class="proj-name">IT WAS JUST A TIGHTENED SCREW</span> — Comedy runner built in five days for SOP Game Jam 2026; placed 119th of 716 submissions. <span class="proj-tech">Unity · C# · Game Jam</span></div>
+  <div class="proj"><span class="proj-name">IT WAS JUST A TIGHTENED SCREW</span> — Comedy runner built in five days for SOP Game Jam 2026; placed 119th of 716 submissions. <span class="chip">Unity</span><span class="chip">C#</span><span class="chip">Game Jam</span></div>
 
-  <div class="proj"><span class="proj-name">Dungeon Puzzle</span> — Trap-dodging dungeon puzzler released on itch.io, focused on environmental challenges and survival. <span class="proj-tech">Unity · C# · trookish.itch.io/dungeon-puzzle</span></div>
+  <div class="proj"><span class="proj-name">Dungeon Puzzle</span> — Trap-dodging dungeon puzzler released on itch.io, focused on environmental challenges and survival. <span class="chip">Unity</span><span class="chip">C#</span><span class="chip">trookish.itch.io/dungeon-puzzle</span></div>
 
-  <div class="proj"><span class="proj-name">Knight With a Gun</span> — Endless survival shooter with wave-based enemy combat, released on itch.io. <span class="proj-tech">Unity · C#</span></div>
+  <div class="proj"><span class="proj-name">Knight With a Gun</span> — Endless survival shooter with wave-based enemy combat, released on itch.io. <span class="chip">Unity</span><span class="chip">C#</span></div>
 </section>
 
 <section>
-  <h2><svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><path d="M12 3l9 5-9 5-9-5 9-5zm0 12.5L4.5 11v5.2L12 20l7.5-3.8V11L12 15.5z"/></svg>Skills</h2>
-  <div class="skills">
-    <div><b>Programming:</b> C# · Python · TypeScript · JavaScript · Java · PHP · SQL · HTML · CSS</div>
-    <div><b>Web &amp; Desktop:</b> React · Next.js · Electron · FastAPI · Flask · REST APIs · MySQL · SQLite · XAMPP</div>
-    <div><b>AI &amp; Machine Learning:</b> Large Language Models · RAG · scikit-learn · Vector Databases · Generative AI · Game AI</div>
-    <div><b>Game Development:</b> Unity · Gameplay Systems · Game Mechanics · Game Design · Blender · 3D Modelling</div>
-    <div><b>Engineering:</b> Full-Stack Development · Software Architecture · Local-First Architecture · MVC · Release Engineering · HCI</div>
-    <div><b>Core:</b> Problem Solving · Teamwork · Collaboration · Project Management · Self-Learning</div>
-  </div>
-</section>
-
-<section>
-  <h2><svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><path d="M12 3L1 9l11 6 9-4.9V17h2V9L12 3zM5 13.2V17c0 1.7 3.1 3 7 3s7-1.3 7-3v-3.8l-7 3.8-7-3.8z"/></svg>Education</h2>
+  <h2><span class="num">04</span>Education</h2>
   <div class="entry">
     <div class="entry-head">
       <span class="entry-title">Bachelor's in Information Technology — Imam Muhammad ibn Saud Islamic University</span>
-      <span class="entry-date">Dec 2022 – Jul 2026</span>
+      <span class="entry-date">Dec 2022 – Jan 2027</span>
     </div>
     <div class="entry-sub">Riyadh, Saudi Arabia · GPA 4.16 · Enjaz Club, game development club</div>
   </div>
@@ -208,7 +249,19 @@
 </section>
 
 <section>
-  <h2><svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.6 5.9 6.4.6-4.8 4.2 1.4 6.3L12 15.8 6.4 19l1.4-6.3L3 8.5l6.4-.6L12 2z"/></svg>Certifications</h2>
+  <h2><span class="num">05</span>Skills</h2>
+  <div class="skills">
+    <div><b>Programming:</b> C# · Python · TypeScript · JavaScript · Java · PHP · SQL · HTML · CSS</div>
+    <div><b>Web &amp; Desktop:</b> React · Next.js · Electron · FastAPI · Flask · REST APIs · MySQL · SQLite · XAMPP</div>
+    <div><b>AI &amp; Machine Learning:</b> Large Language Models · RAG · scikit-learn · Vector Databases · Generative AI · Game AI</div>
+    <div><b>Game Development:</b> Unity · Gameplay Systems · Game Mechanics · Game Design · Blender · 3D Modelling</div>
+    <div><b>Engineering:</b> Full-Stack Development · Software Architecture · Local-First Architecture · MVC · Release Engineering · HCI</div>
+    <div><b>Core:</b> Problem Solving · Teamwork · Collaboration · Project Management · Self-Learning</div>
+  </div>
+</section>
+
+<section>
+  <h2><span class="num">06</span>Certifications</h2>
   <div class="certs">
     <div>McKinsey.org Forward Program — McKinsey &amp; Company · Jun 2026</div>
     <div>Game Design and Development — Tuwaiq Academy · Sep 2025</div>
@@ -223,7 +276,7 @@
 </section>
 
 <section>
-  <h2><svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><path d="M6 3h12v2h3v3a4 4 0 0 1-4 4h-.6A6 6 0 0 1 13 15.9V18h3v2H8v-2h3v-2.1A6 6 0 0 1 7.6 12H7a4 4 0 0 1-4-4V5h3V3zm0 4H5v1a2 2 0 0 0 1 1.7V7zm13 0h-1v2.7A2 2 0 0 0 19 8V7z"/></svg>Achievements</h2>
+  <h2><span class="num">07</span>Achievements</h2>
   <div class="ach">
     <div><b>1st Place — PwC Middle East Hackathon</b> · 7 February 2026 — built <i>TourLens</i>, an AR-glasses indoor tour guide that overlays live visualisations for visitors at events and cultural sites in Riyadh.</div>
     <div><b>1st Place — Enjaz Game Jam</b> · 19 November 2024 — designed and shipped <i>The Scary Library</i>, a horror game with an AI-driven hunter.</div>
@@ -232,7 +285,7 @@
 </section>
 
 <section class="keep">
-  <h2><svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm6.9 6h-2.9a15 15 0 0 0-1.3-3.4A8 8 0 0 1 18.9 8zM12 4.1c.7 1 1.3 2.4 1.7 3.9h-3.4c.4-1.5 1-2.9 1.7-3.9zM4.3 14A8 8 0 0 1 4 12c0-.7.1-1.4.3-2h3.3a17 17 0 0 0 0 4H4.3zm.8 2h2.9c.3 1.2.8 2.4 1.3 3.4A8 8 0 0 1 5.1 16zm2.9-8H5.1a8 8 0 0 1 4.2-3.4A15 15 0 0 0 8 8zm4 11.9c-.7-1-1.3-2.4-1.7-3.9h3.4c-.4 1.5-1 2.9-1.7 3.9zM14.2 14H9.8a15 15 0 0 1 0-4h4.4a15 15 0 0 1 0 4zm.4 5.4c.5-1 1-2.2 1.3-3.4h2.9a8 8 0 0 1-4.2 3.4zm2-5.4a17 17 0 0 0 0-4h3.3c.2.6.3 1.3.3 2s-.1 1.4-.3 2h-3.3z"/></svg>Languages</h2>
+  <h2><span class="num">08</span>Languages</h2>
   <div class="langs">
     <span>Arabic — Native / Bilingual</span>
     <span>English — Fluent</span>
