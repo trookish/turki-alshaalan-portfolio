@@ -25,15 +25,28 @@ export function About() {
             </div>
             <div className="term" style={{ border: 0 }}>
               <div className="term-body grid gap-5">
-                {profile.about.map((block) => (
-                  <div key={block.labelKey} className="term-line">
+                {profile.about.map((block, i) => (
+                  <div key={block.labelKey} className={`term-line${i === 0 ? ' about-intro' : ''}`}>
+                    {i === 0 && (
+                      <a href={profile.linkedin} target="_blank" rel="noopener noreferrer" className="about-photo-link">
+                        <img
+                          src={profile.photo}
+                          alt={profile.name[lang]}
+                          className="about-photo"
+                          loading="lazy"
+                          decoding="async"
+                        />
+                      </a>
+                    )}
                     <div>
-                      <strong>{t(block.labelKey)}</strong>
+                      <div>
+                        <strong>{t(block.labelKey)}</strong>
+                      </div>
+                      <p
+                        className="mt-1 text-ink2"
+                        dangerouslySetInnerHTML={{ __html: block.text[lang] }}
+                      />
                     </div>
-                    <p
-                      className="mt-1 text-ink2"
-                      dangerouslySetInnerHTML={{ __html: block.text[lang] }}
-                    />
                   </div>
                 ))}
               </div>
@@ -68,21 +81,6 @@ export function About() {
                 ))}
               </div>
             </div>
-
-            <a
-              href={profile.linkedin}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="window block overflow-hidden transition hover:border-green"
-            >
-              <img
-                src={profile.photo}
-                alt={profile.name[lang]}
-                className="aspect-[4/3] w-full object-cover object-[center_30%]"
-                loading="lazy"
-                decoding="async"
-              />
-            </a>
           </div>
         </div>
       </div>
