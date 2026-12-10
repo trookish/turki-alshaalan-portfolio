@@ -70,31 +70,32 @@ export function PlateCalculator() {
   const latinGlyphs = Array.from(shown)
   const arabicGlyphs = latinGlyphs.map((ch) => LETTER_AR[ch] ?? ch)
   const glyphs = (chars: string[]) =>
-    chars.length ? chars.map((ch, i) => <span key={i} className="calc-plate-glyph">{ch}</span>) : <span className="calc-plate-glyph">—</span>
+    chars.map((ch, i) => (
+      <span key={i} className="calc-plate-glyph">
+        {ch}
+      </span>
+    ))
 
   return (
     <div className="calc">
       <p className="calc-note">{t('calc_note')}</p>
 
+      {/* The project's own plate artwork, with the glyphs overlaid in its measured
+          fields — the same construction as plate-face.js in the plate project. */}
       <div className="calc-plate" dir="ltr" aria-hidden="true">
-        <div className="calc-plate-main">
-          <div className="calc-plate-row">
-            <span className="calc-plate-cell calc-plate-digits calc-plate-ar">{glyphs(Array.from(eastern))}</span>
-            <span className="calc-plate-cell calc-plate-letters calc-plate-ar">{glyphs(arabicGlyphs)}</span>
-          </div>
-          <div className="calc-plate-row calc-plate-row-en">
-            <span className="calc-plate-cell calc-plate-digits calc-plate-en">{glyphs(Array.from(western))}</span>
-            <span className="calc-plate-cell calc-plate-letters calc-plate-en">{glyphs(latinGlyphs)}</span>
-          </div>
-        </div>
-        <div className="calc-plate-ksa">
-          <span className="calc-plate-ksa-ar">السعودية</span>
-          <span className="calc-plate-ksa-en">
-            K
-            <br />S
-            <br />A
-          </span>
-        </div>
+        <img
+          className="calc-plate-img"
+          src="images/Projects/SaudiPlatePredictor/plate.webp"
+          alt=""
+          width={1040}
+          height={520}
+          decoding="async"
+          draggable={false}
+        />
+        <span className="calc-plate-cell calc-plate-digits-ar">{glyphs(Array.from(eastern))}</span>
+        <span className="calc-plate-cell calc-plate-digits-en">{glyphs(Array.from(western))}</span>
+        <span className="calc-plate-cell calc-plate-letters-ar">{glyphs(arabicGlyphs)}</span>
+        <span className="calc-plate-cell calc-plate-letters-en">{glyphs(latinGlyphs)}</span>
       </div>
 
       <div className="calc-fields">
