@@ -2496,6 +2496,64 @@ html[dir='rtl'] .hud-bar-fill {
   }
 }
 
+/* --- dedicated plate test window ("Test it out") --- */
+.case-test-cta {
+  margin-top: 1rem;
+}
+
+.plate-test-window {
+  width: min(760px, 100%);
+}
+
+.plate-test-body {
+  padding: 1.5rem 1.5rem 1.75rem;
+}
+
+.plate-test-title {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--c-ink);
+}
+
+.plate-test-sub {
+  margin: 0.45rem 0 1.5rem;
+  max-width: 58ch;
+  font-size: 0.88rem;
+  line-height: 1.65;
+  color: var(--c-ink-3);
+}
+
+/* One job, generously spaced: the plate centred and larger, the note the subtitle
+   already covers dropped, fields breathed out. */
+.plate-test-body .calc-note {
+  display: none;
+}
+
+.plate-test-body .calc-plate {
+  max-width: 540px;
+  margin-inline: auto;
+  margin-bottom: 1.5rem;
+}
+
+.plate-test-body .calc-fields {
+  gap: 1.1rem;
+  margin-bottom: 1.1rem;
+}
+
+.plate-test-body .calc-out {
+  margin-top: 1.1rem;
+  padding: 1.25rem;
+}
+
+@media (max-width: 640px) {
+  .plate-test-body {
+    padding: 1.1rem 1rem 1.25rem;
+  }
+}
+
 /* --- case study film: the recorded console run --- */
 .case-video {
   display: block;

@@ -10,6 +10,8 @@ export interface ShowcaseTeam {
 export interface ShowcaseState {
   /** Set when the project has a written case study, so the window can link to it. */
   caseStudyId?: string
+  /** Set when the project has a live in-browser test, so the window can offer it. */
+  plateTest?: boolean
   title: string
   description: string
   slides: Slide[]
@@ -46,6 +48,10 @@ interface OverlayValue {
   caseStudyId: string | null
   openCaseStudy: (projectId: string) => void
   closeCaseStudy: () => void
+  /** The dedicated plate-calculator window is open. */
+  plateTestOpen: boolean
+  openPlateTest: () => void
+  closePlateTest: () => void
 }
 
 const OverlayContext = createContext<OverlayValue | null>(null)
@@ -53,7 +59,7 @@ const OverlayContext = createContext<OverlayValue | null>(null)
 interface ProviderProps {
   children: ReactNode
   pick: (s: { en: string; ar: string }) => string
-  linkLabels: { repo: string; play: string; release: string; store: string; case: string }
+  linkLabels: { repo: string; play: string; release: string; store: string; case: string; test: string }
   teamDefault: string
 }
 
@@ -64,6 +70,7 @@ export function OverlayProvider({ children, pick, linkLabels, teamDefault }: Pro
   const [gameOpen, setGameOpen] = useState(false)
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [caseStudyId, setCaseStudyId] = useState<string | null>(null)
+  const [plateTestOpen, setPlateTestOpen] = useState(false)
 
   const openProject = useCallback(
     (p: Project) => {
@@ -73,6 +80,7 @@ export function OverlayProvider({ children, pick, linkLabels, teamDefault }: Pro
           : [{ type: 'image', src: p.cover, title: p.title, desc: p.description }]
       setShowcase({
         caseStudyId: (p.links ?? []).some((l) => l.kind === 'case') ? p.id : undefined,
+        plateTest: (p.links ?? []).some((l) => l.kind === 'test') ? true : undefined,
         title: pick(p.title),
         description: pick(p.description),
         slides,
@@ -82,10 +90,10 @@ export function OverlayProvider({ children, pick, linkLabels, teamDefault }: Pro
           label: g.label ? pick(g.label) : teamDefault,
           members: g.members.map((m) => ({ name: pick(m.name), role: pick(m.role) })),
         })),
-        // A 'case' link is opened by the card itself, so it must not also render as an
-        // external anchor inside the showcase window.
+        // 'case' and 'test' links open windows from the card itself, so they must not
+        // also render as external anchors inside the showcase window.
         links: (p.links ?? [])
-          .filter((l) => l.kind !== 'case')
+          .filter((l) => l.kind !== 'case' && l.kind !== 'test')
           .map((l) => ({ label: linkLabels[l.kind], href: l.href })),
         note: p.note ? pick(p.note) : undefined,
       })
@@ -131,12 +139,18 @@ export function OverlayProvider({ children, pick, linkLabels, teamDefault }: Pro
 
   useEffect(() => {
     const open =
-      showcase !== null || cert !== null || imageView !== null || gameOpen || paletteOpen || caseStudyId !== null
+      showcase !== null ||
+      cert !== null ||
+      imageView !== null ||
+      gameOpen ||
+      paletteOpen ||
+      caseStudyId !== null ||
+      plateTestOpen
     document.body.style.overflow = open ? 'hidden' : ''
     return () => {
       document.body.style.overflow = ''
     }
-  }, [showcase, cert, imageView, gameOpen, paletteOpen, caseStudyId])
+  }, [showcase, cert, imageView, gameOpen, paletteOpen, caseStudyId, plateTestOpen])
 
   const value = useMemo<OverlayValue>(
     () => ({
@@ -158,8 +172,11 @@ export function OverlayProvider({ children, pick, linkLabels, teamDefault }: Pro
       caseStudyId,
       openCaseStudy: setCaseStudyId,
       closeCaseStudy: () => setCaseStudyId(null),
+      plateTestOpen,
+      openPlateTest: () => setPlateTestOpen(true),
+      closePlateTest: () => setPlateTestOpen(false),
     }),
-    [showcase, openProject, openAchievement, cert, imageView, gameOpen, paletteOpen, caseStudyId],
+    [showcase, openProject, openAchievement, cert, imageView, gameOpen, paletteOpen, caseStudyId, plateTestOpen],
   )
 
   return <OverlayContext.Provider value={value}>{children}</OverlayContext.Provider>

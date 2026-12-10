@@ -12,7 +12,7 @@ import { PlateCalculator } from './PlateCalculator'
  * their assets exist (see `CaseStudy` in data/caseStudies.ts).
  */
 export function CaseStudyModal() {
-  const { caseStudyId, closeCaseStudy, imageView } = useOverlay()
+  const { caseStudyId, closeCaseStudy, imageView, openPlateTest } = useOverlay()
   const { t, b } = useI18n()
   // The tab index belongs to one open study; opening another starts it at zero.
   const [tabs, setTabs] = useState({ id: caseStudyId, active: 0 })
@@ -64,6 +64,20 @@ export function CaseStudyModal() {
               {b(project.title)}
             </h2>
             <p className="case-summary">{b(study.summary)}</p>
+            {study.calculator && (
+              <div className="case-test-cta">
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => {
+                    closeCaseStudy()
+                    openPlateTest()
+                  }}
+                >
+                  {t('test_it_out')}
+                </button>
+              </div>
+            )}
           </header>
 
           <nav className="case-nav" aria-label={t('case_eyebrow')}>

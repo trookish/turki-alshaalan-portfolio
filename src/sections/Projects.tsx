@@ -16,6 +16,7 @@ const linkLabelKey = {
   release: 'latest_release',
   store: 'get_on_store',
   case: 'view_case_study',
+  test: 'test_it_out',
 } as const satisfies Record<string, MessageKey>
 
 const groupTitleKey = {
@@ -26,7 +27,7 @@ const groupTitleKey = {
 
 function ProjectCard({ project }: { project: Project }) {
   const { t, b } = useI18n()
-  const { openProject, openCaseStudy } = useOverlay()
+  const { openProject, openCaseStudy, openPlateTest } = useOverlay()
   const primary = project.disciplines[0]
   const soon = project.badge && (project.badge.en === 'Coming Soon' || project.badge.ar === 'قريباً')
 
@@ -77,14 +78,15 @@ function ProjectCard({ project }: { project: Project }) {
         {project.links && project.links.length > 0 && (
           <div className="flex flex-wrap gap-3">
             {project.links.map((link) =>
-              link.kind === 'case' ? (
+              link.kind === 'case' || link.kind === 'test' ? (
                 <button
-                  key="case"
+                  key={link.kind}
                   type="button"
                   className="project-link"
                   onClick={(e) => {
                     e.stopPropagation()
-                    openCaseStudy(project.id)
+                    if (link.kind === 'test') openPlateTest()
+                    else openCaseStudy(project.id)
                   }}
                 >
                   {t(linkLabelKey[link.kind])}

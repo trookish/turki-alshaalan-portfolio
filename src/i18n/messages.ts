@@ -65,6 +65,15 @@ export const messages = {
   showcase_cta: { en: 'Showcase →', ar: 'عرض ←' } satisfies L,
   view_project: { en: 'View Project →', ar: 'عرض المشروع ←' } satisfies L,
   view_case_study: { en: 'Read the case study →', ar: 'اقرأ دراسة الحالة ←' } satisfies L,
+  test_it_out: { en: 'Test it out →', ar: 'جرّبه ←' } satisfies L,
+  plate_test_title: {
+    en: 'Saudi Plate Price Predictor & Calculator',
+    ar: 'متوقع وحاسبة أسعار اللوحات السعودية',
+  } satisfies L,
+  plate_test_subtitle: {
+    en: 'A clean, working calculator: enter a plate as printed and price it against comparable closed Absher sales. It runs entirely in this page — nothing leaves your browser.',
+    ar: 'حاسبة نظيفة وعاملة: أدخل اللوحة كما تُطبع وسعّرها مقابل مبيعات أبشر المغلقة المشابهة. تعمل بالكامل داخل هذه الصفحة — ولا شيء يغادر متصفحك.',
+  } satisfies L,
   case_eyebrow: { en: 'Case study', ar: 'دراسة حالة' } satisfies L,
   case_close: { en: 'Close', ar: 'إغلاق' } satisfies L,
   case_privacy_label: { en: 'Why the code is private', ar: 'لماذا الشيفرة خاصة' } satisfies L,

@@ -12,7 +12,7 @@ export interface TeamGroup {
   members: TeamMember[]
 }
 
-export type ProjectLinkKind = 'repo' | 'play' | 'release' | 'store' | 'case'
+export type ProjectLinkKind = 'repo' | 'play' | 'release' | 'store' | 'case' | 'test'
 
 export interface ProjectLink {
   kind: ProjectLinkKind

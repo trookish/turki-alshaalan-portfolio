@@ -36,7 +36,7 @@ function Thumb({ slide, label }: { slide: Slide; label: string }) {
 
 function ShowcaseContent({ showcase, close }: { showcase: ShowcaseState; close: () => void }) {
   const { t, b } = useI18n()
-  const { openImageView, imageView, openCaseStudy } = useOverlay()
+  const { openImageView, imageView, openCaseStudy, openPlateTest } = useOverlay()
   const [idx, setIdx] = useState(0)
 
   useEffect(() => {
@@ -218,8 +218,20 @@ function ShowcaseContent({ showcase, close }: { showcase: ShowcaseState; close: 
               </>
             )}
 
-            {(showcase.links.length > 0 || showcase.caseStudyId) && (
+            {(showcase.links.length > 0 || showcase.caseStudyId || showcase.plateTest) && (
               <div className="ss-actions">
+                {showcase.plateTest && (
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={() => {
+                      close()
+                      openPlateTest()
+                    }}
+                  >
+                    {t('test_it_out')}
+                  </button>
+                )}
                 {showcase.caseStudyId && (
                   <button
                     type="button"

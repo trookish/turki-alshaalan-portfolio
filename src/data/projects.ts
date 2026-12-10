@@ -774,7 +774,10 @@ export const projects: Project[] = [
       { en: 'Price Prediction', ar: 'توقّع الأسعار' },
       { en: 'English · Arabic', ar: 'العربية · الإنجليزية' },
     ],
-    links: [{ kind: 'case', href: '#case-study' }],
+    links: [
+      { kind: 'test', href: '#plate-test' },
+      { kind: 'case', href: '#case-study' },
+    ],
     gallery: plateGallery,
   },
   {
