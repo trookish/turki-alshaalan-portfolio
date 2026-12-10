@@ -559,7 +559,11 @@ export const projects: Project[] = [
       { en: 'Arabic · English', ar: 'العربية · الإنجليزية' },
       { en: 'Windows + Web', ar: 'ويندوز + ويب' },
     ],
-    links: [{ kind: 'play', href: 'https://trookish.itch.io/lumi-city-rush' }],
+    links: [
+      { kind: 'play', href: 'https://trookish.itch.io/lumi-city-rush' },
+      { kind: 'itch', href: 'https://trookish.itch.io/lumi-city-rush' },
+    ],
+    embedPlay: true,
     note: {
       en: 'Built in 17 days at Lumi and shipped with Windows and browser builds; the browser build is about 22 MB of static files with no backend and no data leaving the machine.',
       ar: 'بُنيت في ١٧ يوماً لدى لومي وسُلّمت بنسختي ويندوز ومتصفح؛ نسخة المتصفح نحو ٢٢ ميغابايت من الملفات الثابتة بلا خادم وبلا أي بيانات تغادر الجهاز.',

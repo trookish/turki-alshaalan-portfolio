@@ -12,6 +12,8 @@ export interface ShowcaseState {
   caseStudyId?: string
   /** Set when the project has a live in-browser test, so the window can offer it. */
   plateTest?: boolean
+  /** Set when the project's play link is an itch.io embed playable in this site. */
+  itchEmbed?: boolean
   title: string
   description: string
   slides: Slide[]
@@ -56,6 +58,10 @@ interface OverlayValue {
   cvOpen: boolean
   openCv: () => void
   closeCv: () => void
+  /** The in-site itch.io player window (embedded game) is open. */
+  itchOpen: boolean
+  openItch: () => void
+  closeItch: () => void
 }
 
 const OverlayContext = createContext<OverlayValue | null>(null)
@@ -63,7 +69,7 @@ const OverlayContext = createContext<OverlayValue | null>(null)
 interface ProviderProps {
   children: ReactNode
   pick: (s: { en: string; ar: string }) => string
-  linkLabels: { repo: string; play: string; release: string; store: string; case: string; test: string }
+  linkLabels: { repo: string; play: string; release: string; store: string; case: string; test: string; itch: string }
   teamDefault: string
 }
 
@@ -76,6 +82,7 @@ export function OverlayProvider({ children, pick, linkLabels, teamDefault }: Pro
   const [caseStudyId, setCaseStudyId] = useState<string | null>(null)
   const [plateTestOpen, setPlateTestOpen] = useState(false)
   const [cvOpen, setCvOpen] = useState(false)
+  const [itchOpen, setItchOpen] = useState(false)
 
   const openProject = useCallback(
     (p: Project) => {
@@ -86,6 +93,7 @@ export function OverlayProvider({ children, pick, linkLabels, teamDefault }: Pro
       setShowcase({
         caseStudyId: (p.links ?? []).some((l) => l.kind === 'case') ? p.id : undefined,
         plateTest: (p.links ?? []).some((l) => l.kind === 'test') ? true : undefined,
+        itchEmbed: p.embedPlay === true ? true : undefined,
         title: pick(p.title),
         description: pick(p.description),
         slides,
@@ -95,10 +103,10 @@ export function OverlayProvider({ children, pick, linkLabels, teamDefault }: Pro
           label: g.label ? pick(g.label) : teamDefault,
           members: g.members.map((m) => ({ name: pick(m.name), role: pick(m.role) })),
         })),
-        // 'case' and 'test' links open windows from the card itself, so they must not
-        // also render as external anchors inside the showcase window.
+        // 'case', 'test' and embedded-'play' links open windows from the card itself, so
+        // they must not also render as external anchors inside the showcase window.
         links: (p.links ?? [])
-          .filter((l) => l.kind !== 'case' && l.kind !== 'test')
+          .filter((l) => l.kind !== 'case' && l.kind !== 'test' && !(l.kind === 'play' && p.embedPlay))
           .map((l) => ({ label: linkLabels[l.kind], href: l.href })),
         note: p.note ? pick(p.note) : undefined,
       })
@@ -151,12 +159,13 @@ export function OverlayProvider({ children, pick, linkLabels, teamDefault }: Pro
       paletteOpen ||
       caseStudyId !== null ||
       plateTestOpen ||
-      cvOpen
+      cvOpen ||
+      itchOpen
     document.body.style.overflow = open ? 'hidden' : ''
     return () => {
       document.body.style.overflow = ''
     }
-  }, [showcase, cert, imageView, gameOpen, paletteOpen, caseStudyId, plateTestOpen, cvOpen])
+  }, [showcase, cert, imageView, gameOpen, paletteOpen, caseStudyId, plateTestOpen, cvOpen, itchOpen])
 
   const value = useMemo<OverlayValue>(
     () => ({
@@ -184,8 +193,11 @@ export function OverlayProvider({ children, pick, linkLabels, teamDefault }: Pro
       cvOpen,
       openCv: () => setCvOpen(true),
       closeCv: () => setCvOpen(false),
+      itchOpen,
+      openItch: () => setItchOpen(true),
+      closeItch: () => setItchOpen(false),
     }),
-    [showcase, openProject, openAchievement, cert, imageView, gameOpen, paletteOpen, caseStudyId, plateTestOpen, cvOpen],
+    [showcase, openProject, openAchievement, cert, imageView, gameOpen, paletteOpen, caseStudyId, plateTestOpen, cvOpen, itchOpen],
   )
 
   return <OverlayContext.Provider value={value}>{children}</OverlayContext.Provider>

@@ -10,6 +10,7 @@ import { ShowcaseModal } from './components/ShowcaseModal'
 import { CaseStudyModal } from './components/CaseStudyModal'
 import { PlateTestModal } from './components/PlateTestModal'
 import { CvModal } from './components/CvModal'
+import { ItchPlayerModal } from './components/ItchPlayerModal'
 import { CertModal } from './components/CertModal'
 import { ImageViewer } from './components/ImageViewer'
 import { SoundFab } from './components/SoundFab'
@@ -64,6 +65,7 @@ function Pages() {
       <CaseStudyModal />
       <PlateTestModal />
       <CvModal />
+      <ItchPlayerModal />
       <CertModal />
       <ImageViewer />
       <GameModal />
@@ -82,6 +84,7 @@ function LocalizedShell() {
       store: t('get_on_store'),
       case: t('view_case_study'),
       test: t('test_it_out'),
+      itch: t('itch_open_external'),
     }),
     [t],
   )

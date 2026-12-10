@@ -128,6 +128,8 @@ export const messages = {
   } satisfies L,
   calc_err_letters: { en: 'Choose one to three plate letters.', ar: 'اختر من ١ إلى ٣ حروف للوحة.' } satisfies L,
   play_game: { en: 'Play the Game →', ar: 'العب اللعبة ←' } satisfies L,
+  itch_open_external: { en: 'Open on itch.io ↗', ar: 'افتح على itch.io ↗' } satisfies L,
+  itch_fullscreen: { en: 'Fullscreen', ar: 'ملء الشاشة' } satisfies L,
   view_gallery: { en: 'View Gallery →', ar: 'عرض المعرض ←' } satisfies L,
   view_gallery_specs: { en: 'View Gallery & Specs →', ar: 'عرض المعرض والمواصفات ←' } satisfies L,
   latest_release: { en: 'Latest Release →', ar: 'أحدث إصدار ←' } satisfies L,

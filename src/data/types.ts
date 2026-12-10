@@ -12,7 +12,7 @@ export interface TeamGroup {
   members: TeamMember[]
 }
 
-export type ProjectLinkKind = 'repo' | 'play' | 'release' | 'store' | 'case' | 'test'
+export type ProjectLinkKind = 'repo' | 'play' | 'release' | 'store' | 'case' | 'test' | 'itch'
 
 export interface ProjectLink {
   kind: ProjectLinkKind
@@ -37,6 +37,8 @@ export interface Project {
   badge?: L
   note?: L
   links?: ProjectLink[]
+  /** The play link targets an itch.io embed that can run inside this site's own player window. */
+  embedPlay?: boolean
   teams?: TeamGroup[]
   gallery?: Slide[]
   video?: { id: string; title: L }
