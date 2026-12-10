@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { useI18n } from '../i18n/LanguageContext'
+import { useOverlay } from '../ui/OverlayContext'
 import { Section } from '../components/Section'
 import { profile } from '../data/profile'
 import { DownloadIcon } from '../components/icons'
@@ -112,6 +113,7 @@ function buildMailto(name: string, email: string, subject: string, message: stri
 
 export function Contact() {
   const { t, b } = useI18n()
+  const { openCv } = useOverlay()
   const [copied, setCopied] = useState(false)
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
@@ -214,9 +216,9 @@ export function Contact() {
             ))}
           </div>
           <div className="flex flex-wrap gap-3 border-t border-line p-4">
-            <a href={profile.cv} download={profile.cvDownloadName} className="btn btn-primary">
-              <DownloadIcon size={15} /> {t('contact_download_cv')}
-            </a>
+            <button type="button" className="btn btn-primary" onClick={openCv}>
+              <DownloadIcon size={15} /> {t('cv_view')}
+            </button>
             <button type="button" className="btn" onClick={copyEmail}>
               {copied ? t('contact_copied') : `⧉ ${t('contact_copy_email')}`}
             </button>

@@ -12,6 +12,8 @@ export const messages = {
   nav_contact: { en: 'Contact', ar: 'تواصل' } satisfies L,
 
   nav_cv: { en: 'CV', ar: 'CV' } satisfies L,
+  cv_title: { en: 'Turki Alshaalan — CV', ar: 'تركي الشعلان — السيرة الذاتية' } satisfies L,
+  cv_view: { en: 'View CV', ar: 'عرض السيرة الذاتية' } satisfies L,
   nav_pdf: { en: 'PDF', ar: 'PDF' } satisfies L,
   nav_theme: { en: 'Theme', ar: 'المظهر' } satisfies L,
   nav_lang: { en: 'العربية', ar: 'English' } satisfies L,

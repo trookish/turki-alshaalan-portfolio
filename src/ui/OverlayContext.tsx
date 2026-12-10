@@ -52,6 +52,10 @@ interface OverlayValue {
   plateTestOpen: boolean
   openPlateTest: () => void
   closePlateTest: () => void
+  /** The CV viewer window (scrollable PDF with its own download button) is open. */
+  cvOpen: boolean
+  openCv: () => void
+  closeCv: () => void
 }
 
 const OverlayContext = createContext<OverlayValue | null>(null)
@@ -71,6 +75,7 @@ export function OverlayProvider({ children, pick, linkLabels, teamDefault }: Pro
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [caseStudyId, setCaseStudyId] = useState<string | null>(null)
   const [plateTestOpen, setPlateTestOpen] = useState(false)
+  const [cvOpen, setCvOpen] = useState(false)
 
   const openProject = useCallback(
     (p: Project) => {
@@ -145,12 +150,13 @@ export function OverlayProvider({ children, pick, linkLabels, teamDefault }: Pro
       gameOpen ||
       paletteOpen ||
       caseStudyId !== null ||
-      plateTestOpen
+      plateTestOpen ||
+      cvOpen
     document.body.style.overflow = open ? 'hidden' : ''
     return () => {
       document.body.style.overflow = ''
     }
-  }, [showcase, cert, imageView, gameOpen, paletteOpen, caseStudyId, plateTestOpen])
+  }, [showcase, cert, imageView, gameOpen, paletteOpen, caseStudyId, plateTestOpen, cvOpen])
 
   const value = useMemo<OverlayValue>(
     () => ({
@@ -175,8 +181,11 @@ export function OverlayProvider({ children, pick, linkLabels, teamDefault }: Pro
       plateTestOpen,
       openPlateTest: () => setPlateTestOpen(true),
       closePlateTest: () => setPlateTestOpen(false),
+      cvOpen,
+      openCv: () => setCvOpen(true),
+      closeCv: () => setCvOpen(false),
     }),
-    [showcase, openProject, openAchievement, cert, imageView, gameOpen, paletteOpen, caseStudyId, plateTestOpen],
+    [showcase, openProject, openAchievement, cert, imageView, gameOpen, paletteOpen, caseStudyId, plateTestOpen, cvOpen],
   )
 
   return <OverlayContext.Provider value={value}>{children}</OverlayContext.Provider>

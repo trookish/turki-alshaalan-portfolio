@@ -9,6 +9,7 @@ import { CommandPalette } from './components/CommandPalette'
 import { ShowcaseModal } from './components/ShowcaseModal'
 import { CaseStudyModal } from './components/CaseStudyModal'
 import { PlateTestModal } from './components/PlateTestModal'
+import { CvModal } from './components/CvModal'
 import { CertModal } from './components/CertModal'
 import { ImageViewer } from './components/ImageViewer'
 import { SoundFab } from './components/SoundFab'
@@ -62,6 +63,7 @@ function Pages() {
       <ShowcaseModal />
       <CaseStudyModal />
       <PlateTestModal />
+      <CvModal />
       <CertModal />
       <ImageViewer />
       <GameModal />

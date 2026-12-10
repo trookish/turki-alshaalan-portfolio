@@ -4,6 +4,7 @@ import { CommandIcon, DownloadIcon, GlobeIcon, LinkedInIcon, PlayIcon, PrintIcon
 import { useTheme } from '../theme/ThemeProvider'
 import { useActiveSection, useScrolled } from '../hooks/usePage'
 import { usePrint } from '../features/print/PrintProvider'
+import { useOverlay } from '../ui/OverlayContext'
 import { sections } from '../data/site'
 import { profile } from '../data/profile'
 
@@ -16,6 +17,7 @@ export function NavBar({ onOpenPalette, onPlayGame }: NavBarProps) {
   const { t, b, toggle } = useI18n()
   const { toggle: toggleTheme } = useTheme()
   const print = usePrint()
+  const { openCv } = useOverlay()
   const scrolled = useScrolled(10)
   const ids = useMemo(() => sections.map((s) => s.id), [])
   const active = useActiveSection(ids)
@@ -91,14 +93,16 @@ export function NavBar({ onOpenPalette, onPlayGame }: NavBarProps) {
           ))}
 
           <div className="nav-extras">
-            <a
-              href={profile.cv}
-              download={profile.cvDownloadName}
+            <button
+              type="button"
               className="nav-extra"
-              onClick={() => setMenuOpen(false)}
+              onClick={() => {
+                setMenuOpen(false)
+                openCv()
+              }}
             >
               <DownloadIcon /> {t('nav_cv_tip')}
-            </a>
+            </button>
             <button
               type="button"
               className="nav-extra"
@@ -162,15 +166,15 @@ export function NavBar({ onOpenPalette, onPlayGame }: NavBarProps) {
         </div>
 
         <div className="nav-controls">
-          <a
-            href={profile.cv}
-            download={profile.cvDownloadName}
+          <button
+            type="button"
             className="icon-btn nav-secondary"
             title={t('nav_cv_tip')}
+            onClick={openCv}
           >
             <DownloadIcon />
             <span className="btn-label">{t('nav_cv')}</span>
-          </a>
+          </button>
           <button
             type="button"
             className="icon-btn nav-secondary"

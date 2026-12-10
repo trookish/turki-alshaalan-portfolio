@@ -694,6 +694,38 @@
   transform: translateY(-1px);
 }
 
+/* ---------- About: photo lives inside the intro block, not as a separate card ---------- */
+.about-intro {
+  display: flex;
+  gap: 1.1rem;
+  align-items: flex-start;
+}
+
+.about-photo-link {
+  flex: none;
+  display: block;
+  border: 1px solid var(--c-line-2);
+  transition: border-color 150ms steps(3);
+}
+
+.about-photo-link:hover {
+  border-color: var(--c-green);
+}
+
+.about-photo {
+  display: block;
+  width: 8.5rem;
+  height: 8.5rem;
+  object-fit: cover;
+  object-position: center 30%;
+}
+
+@media (max-width: 520px) {
+  .about-intro {
+    flex-direction: column;
+  }
+}
+
 /* ---------- Project cards ---------- */
 .project-groups {
   display: flex;
@@ -2606,6 +2638,35 @@ html[dir='rtl'] .hud-bar-fill {
   .plate-test-body {
     padding: 1.1rem 1rem 1.25rem;
   }
+}
+
+/* --- CV viewer window: the PDF scrolls inside, download stays in the bar --- */
+.cv-window {
+  width: min(880px, 100%);
+  height: min(92dvh, 1020px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.cv-bar-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.cv-download-btn {
+  min-height: 36px;
+  padding: 0.3rem 0.8rem;
+  font-size: 0.76rem;
+}
+
+.cv-frame {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  border: 0;
+  background: #525659;
 }
 
 /* --- case study film: the recorded console run --- */
