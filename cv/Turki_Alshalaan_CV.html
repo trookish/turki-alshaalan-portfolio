@@ -10,14 +10,14 @@
 <meta charset="utf-8">
 <title>Turki Alshaalan — CV</title>
 <style>
-  @page { size: A4; margin: 10mm 12mm 9mm; }
+  @page { size: A4; margin: 11mm 13mm 10mm; }
 
   * { box-sizing: border-box; }
   html, body { margin: 0; padding: 0; }
   body {
     font-family: Arial, Helvetica, "Segoe UI", sans-serif;
-    font-size: 9.7pt;
-    line-height: 1.34;
+    font-size: 9.9pt;
+    line-height: 1.42;
     color: #000;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
@@ -43,7 +43,7 @@
     font-weight: 700;
     letter-spacing: 0.7px;
     text-transform: uppercase;
-    margin: 8px 0 5px;
+    margin: 11px 0 6px;
     padding-bottom: 2.5px;
     border-bottom: 1.6px solid #000;
     display: flex;
@@ -59,7 +59,7 @@
   p { margin: 0; }
 
   /* ---------- entries ---------- */
-  .entry { margin-bottom: 5px; break-inside: avoid; }
+  .entry { margin-bottom: 8px; break-inside: avoid; }
   .entry:last-child { margin-bottom: 0; }
   .entry-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
   .entry-title { font-weight: 700; font-size: 10.1pt; }
@@ -67,20 +67,22 @@
   .entry-sub { font-size: 9.1pt; color: #333; }
   .entry-body { margin-top: 1px; }
 
-  .proj { margin-bottom: 1.5px; break-inside: avoid; }
+  .proj { margin-bottom: 4.5px; break-inside: avoid; }
   .proj-name { font-weight: 700; }
   .proj-tech { color: #333; font-size: 8.9pt; }
   .proj-group {
     font-weight: 700;
-    font-size: 9.2pt;
+    font-size: 9.4pt;
     letter-spacing: 0.6px;
     text-transform: uppercase;
-    margin: 5px 0 2px;
+    background: #ededed;
+    padding: 3px 7px;
+    margin: 11px 0 6px;
     break-after: avoid;
   }
   .proj-group:first-child { margin-top: 0; }
 
-  .skills div { margin-bottom: 3px; }
+  .skills div { margin-bottom: 5px; }
   .skills b { font-weight: 700; }
 
   .certs div, .ach div { margin-bottom: 2.5px; break-inside: avoid; }
@@ -106,7 +108,7 @@
 
 <section>
   <h2><svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><path d="M6 2h8l6 6v14H6V2zm7 1.5V9h5.5L13 3.5zM8 12h8v1.5H8V12zm0 3.5h8V17H8v-1.5z"/></svg>Summary</h2>
-  <p>Information Technology graduate from Imam Muhammad ibn Saud Islamic University (GPA 4.16). Completed a COOP internship as an IT Intern in Enterprise Applications at Lumi Car Rental in Riyadh, where I built and shipped two projects — a machine-learning pricing system for Saudi license plates and a Unity driving game for the employee dashboard — working with AI-assisted development workflows throughout, across Unity/C# games, Python ML tooling, and web apps.</p>
+  <p>Information Technology graduate from Imam Muhammad ibn Saud Islamic University (GPA 4.16). Completed a COOP internship as an IT Intern in Enterprise Applications at Lumi Car Rental in Riyadh, where I built and shipped two projects — a machine-learning pricing system for Saudi license plates and a Unity driving game for the employee dashboard — working with AI-assisted development workflows throughout.</p>
 </section>
 
 <section>
@@ -126,13 +128,13 @@
 
   <div class="proj-group">At Lumi — COOP Internship</div>
 
-  <div class="proj"><span class="proj-name">Saudi Plate Price Predictor &amp; Calculator</span> — ML system pricing Saudi distinguished plates from live Absher auction data: scheduled collection into a permanent SQLite history, then a typical closing price with likely and wide ranges (walk-forward typical error ×1.34). Bilingual EN/AR across a Windows launcher, web console, calculator and terminal; a working calculator runs in my portfolio. <span class="proj-tech">Python · scikit-learn · SQLite · trookish.github.io/turki-alshaalan-portfolio</span></div>
+  <div class="proj"><span class="proj-name">Saudi Plate Price Predictor &amp; Calculator</span> — ML system pricing Saudi distinguished plates from live Absher data: scheduled collection into a permanent SQLite history, then a typical closing price with likely/wide ranges (walk-forward error ×1.34). Bilingual EN/AR — Windows launcher, web console, calculator, terminal; live calculator in my portfolio. <span class="proj-tech">Python · scikit-learn · SQLite</span></div>
 
-  <div class="proj"><span class="proj-name">Lumi City Rush</span> — 90-second 3D arcade driving game built during the Lumi COOP in 17 days: six modes based on real Lumi jobs (Deliver, Perfect Handover, Fleet Recovery…), six cars, day and night, Arabic/English (~500 Saudi-colloquial phrases), no account or network calls. <span class="proj-tech">Unity 6 · C# · URP · Windows + Web builds</span></div>
+  <div class="proj"><span class="proj-name">Lumi City Rush</span> — 90-second 3D arcade driving game built in 17 days at Lumi: six modes from real Lumi jobs (Deliver, Perfect Handover, Fleet Recovery…), six cars, day/night, Arabic/English (~500 colloquial phrases), no account or network. <span class="proj-tech">Unity 6 · C# · URP · Windows + Web</span></div>
 
   <div class="proj-group">Software &amp; AI</div>
 
-  <div class="proj"><span class="proj-name">MasarFlow</span> — Local-first, AI-native project workspace where notes, tasks, specs and chat threads stay on your machine, backed by a Python sidecar for embeddings, semantic search and RAG context. <span class="proj-tech">Next.js · React · TypeScript · FastAPI · Electron · github.com/trookish/MasarFlow</span></div>
+  <div class="proj"><span class="proj-name">MasarFlow</span> — Local-first, AI-native workspace: notes, tasks, specs and chat stay on your machine, with a Python sidecar for embeddings, semantic search and RAG. <span class="proj-tech">Next.js · React · TypeScript · FastAPI · Electron · github.com/trookish/MasarFlow</span></div>
 
   <div class="proj"><span class="proj-name">DocuMind</span> — Open-source Arabic document summarizer that runs on local LLMs through a Streamlit interface. <span class="proj-tech">Python · LLM · Arabic NLP · Streamlit</span></div>
 
@@ -148,7 +150,7 @@
 
   <div class="proj-group">Games</div>
 
-  <div class="proj"><span class="proj-name">Syntax Strike</span> — Graduation project: a 3D educational action-RPG that teaches Java through in-game coding puzzles, with compiler-integrated combat and AST-based answer evaluation. <span class="proj-tech">Unity · C# · AST Parsing · Game AI</span></div>
+  <div class="proj"><span class="proj-name">Syntax Strike</span> — Graduation project: 3D educational action-RPG teaching Java via in-game coding puzzles, with compiler-integrated combat and AST-based evaluation. <span class="proj-tech">Unity · C# · AST Parsing · Game AI</span></div>
 
   <div class="proj"><span class="proj-name">The Scary Library</span> — Jam-winning horror game where an AI enemy hunts the player while they solve book puzzles to escape a haunted library. <span class="proj-tech">Unity · C# · Game AI · trookish.itch.io/scary-library</span></div>
 
@@ -161,7 +163,7 @@
   <div class="proj"><span class="proj-name">Knight With a Gun</span> — Endless survival shooter with wave-based enemy combat, released on itch.io. <span class="proj-tech">Unity · C#</span></div>
 </section>
 
-<section class="new-page">
+<section>
   <h2><svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><path d="M12 3l9 5-9 5-9-5 9-5zm0 12.5L4.5 11v5.2L12 20l7.5-3.8V11L12 15.5z"/></svg>Skills</h2>
   <div class="skills">
     <div><b>Programming:</b> C# · Python · TypeScript · JavaScript · Java · PHP · SQL · HTML · CSS</div>
