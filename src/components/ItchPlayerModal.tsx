@@ -3,17 +3,17 @@ import { useI18n } from '../i18n/LanguageContext'
 import { useOverlay } from '../ui/OverlayContext'
 
 /**
- * The game's direct html5 player URL on itch's CDN (upload 21283386) — the same
- * frame the itch game page itself embeds. The public /embed/<id> endpoint only
- * serves a widget card with a "Play on itch.io" button, which would navigate away.
- * If the game is re-uploaded on itch, this upload id changes and must be refreshed.
+ * Self-hosted web build (public/LumiCityRush), decompressed from the release WebGL
+ * build — the same files uploaded to itch.io. itch blocks hotlinking its CDN player
+ * and its public embed endpoint only serves a linking widget card, so the game is
+ * served from this site instead; the itch.io page stays one click away in the bar.
  */
-const ITCH_EMBED_URL = 'https://html-classic.itch.zone/html/21283386/index.html'
+const GAME_URL = 'LumiCityRush/index.html'
 const ITCH_PAGE_URL = 'https://trookish.itch.io/lumi-city-rush'
 
 /**
- * In-site player window for the itch.io embed: the game runs inside this page's
- * window instead of sending the visitor away to itch.
+ * In-site player window: the game runs inside this page's window instead of
+ * sending the visitor away to itch.
  */
 export function ItchPlayerModal() {
   const { itchOpen, closeItch } = useOverlay()
@@ -61,7 +61,7 @@ export function ItchPlayerModal() {
         <div className="itch-frame-wrap" ref={frameRef}>
           <iframe
             className="itch-frame"
-            src={ITCH_EMBED_URL}
+            src={GAME_URL}
             title="Lumi City Rush — play on itch.io"
             allowFullScreen
             allow="fullscreen; autoplay; gamepad; keyboard-map *; accelerometer; gyroscope"
