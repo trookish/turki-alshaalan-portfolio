@@ -2,25 +2,31 @@
  * Game runtime — ports legacy/game.js orchestration to the React modal.
  * Heavy three.js modules load only when the user opens the game.
  */
-import { createEngine } from './modules/engine.js'
+import { createEngine, solveCameraTargets } from './modules/engine.js'
 import { createKnight } from './modules/knight.js'
 import {
   ParticlePool, ScreenShake, HitStop, HUD, worldToScreen,
   WeaponTrail, ShockwavePool, AreaTelegraph, ImpactLight,
 } from './modules/effects.js'
-import { Player, Boss, DIFFICULTIES, DIFFICULTY_ORDER } from './modules/combat.js'
+import { Player, Boss, COMBAT_TUNING, DIFFICULTIES, DIFFICULTY_ORDER } from './modules/combat.js'
+import { HazardView } from './modules/fire.js'
+import { GameAudio } from './modules/audio.js'
+import { Director, deathScene, introScene, phaseScene } from './modules/cinematic.js'
 import { bindJoystick, bindPointerButton } from './modules/input.js'
+import { isMotionReduced, onMotionChange } from '../../lib/motion'
 import { gameAr, gameEn } from './strings'
 import type { Lang } from '../../i18n/types'
-import type { Scene, PerspectiveCamera, Vector3, Object3D } from 'three'
+import type { Scene, PerspectiveCamera, Vector3, Object3D, Color, MeshBasicMaterial } from 'three'
 
 interface EngineHandle {
   renderer: unknown
   scene: Scene
   camera: PerspectiveCamera
   updateCamera: (dt: number, playerPos: Vector3, playerHeading: number, bossPos: Vector3, locked: boolean) => void
+  setView: (position: Vector3, look: Vector3, fov: number) => void
   updateEnvironment: (dt: number) => void
   render: () => void
+  prewarm: () => Promise<unknown>
   resize: () => void
   camRig: { shakeX: number; shakeY: number; shakeZ: number; [k: string]: unknown }
   getStats?: () => { drawCalls: number; triangles: number; pixelRatio: number }
@@ -33,6 +39,9 @@ interface KnightRig {
   root: Object3D
   bladeTip: Object3D
   bladeBase: Object3D
+  pose: (state: string, t: number, dt: number, opts?: Record<string, unknown>) => void
+  runes: MeshBasicMaterial
+  visor: Object3D
   [k: string]: unknown
 }
 
@@ -75,18 +84,7 @@ interface AttackInfo {
   aoe?: boolean
 }
 
-const SOUND_PATHS = {
-  dodge: 'Sounds/Game/jump.wav',
-  hit: 'Sounds/Game/hitHurt.wav',
-  block: 'Sounds/Game/block.wav',
-  gameOver: 'Sounds/Game/gameoversound.wav',
-  windowOpen: 'Sounds/Game/windowopen.wav',
-  countdown: 'Sounds/Game/countdown.wav',
-} as const
-
-type SoundName = keyof typeof SOUND_PATHS
-
-const base = import.meta.env.BASE_URL
+const DEATHS_KEY = 'ashen-oath-deaths'
 
 const PHASE_NAMES: Record<number, string> = {
   1: 'THE OATHBOUND',
@@ -111,43 +109,13 @@ export function startGame(canvas: HTMLCanvasElement, options: StartOptions): Gam
     return gameEn[enText] || enText
   }
 
-  const sounds: Record<SoundName, HTMLAudioElement> = {
-    dodge: new Audio(`${base}${SOUND_PATHS.dodge}`),
-    hit: new Audio(`${base}${SOUND_PATHS.hit}`),
-    block: new Audio(`${base}${SOUND_PATHS.block}`),
-    gameOver: new Audio(`${base}${SOUND_PATHS.gameOver}`),
-    windowOpen: new Audio(`${base}${SOUND_PATHS.windowOpen}`),
-    countdown: new Audio(`${base}${SOUND_PATHS.countdown}`),
-  }
-
-  let soundEnabled = options.soundEnabled
-  const applyVolumes = () => {
-    const v = soundEnabled ? 1 : 0
-    sounds.dodge.volume = 0.3 * v
-    sounds.hit.volume = 0.4 * v
-    sounds.block.volume = 0.35 * v
-    sounds.gameOver.volume = 0.5 * v
-    sounds.windowOpen.volume = 0.4 * v
-    sounds.countdown.volume = 0.5 * v
-  }
-  applyVolumes()
-
+  const audio = new GameAudio(options.soundEnabled)
   const onSoundEvt = (e: Event) => {
     const detail = (e as CustomEvent<{ enabled: boolean }>).detail
-    soundEnabled = detail.enabled
-    applyVolumes()
+    audio.setEnabled(detail.enabled)
     options.onSoundToggle?.(detail.enabled)
   }
   window.addEventListener('soundToggle', onSoundEvt)
-
-  const playSound = (name: SoundName, rate = 1) => {
-    if (!soundEnabled) return
-    const s = sounds[name]
-    s.pause()
-    s.currentTime = 0
-    s.playbackRate = rate
-    void s.play().catch(() => {})
-  }
 
   const isMobileDevice = () => {
     const isTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0
@@ -157,11 +125,14 @@ export function startGame(canvas: HTMLCanvasElement, options: StartOptions): Gam
   }
 
   const isMobile = isMobileDevice()
-  const engine: EngineHandle = createEngine(canvas, isMobile)
+  const engine: EngineHandle = createEngine(canvas, isMobile, { reduced: isMotionReduced, onChange: onMotionChange })
 
-  const playerRig: KnightRig = createKnight({ color: 0xd9b26a, darkColor: 0x1c1a17, scale: 1 })
-  const bossRig: KnightRig = createKnight({ color: 0xef4444, darkColor: 0x241416, scale: 1.28, isBoss: true })
+  const playerRig: KnightRig = createKnight({ color: 0xd9b26a, darkColor: 0x1c1a17, scale: 1 }) as unknown as KnightRig
+  const bossRig: KnightRig = createKnight({ color: 0xef4444, darkColor: 0x241416, scale: 1.5, isBoss: true }) as unknown as KnightRig
   engine.scene.add(playerRig.root, bossRig.root)
+  const runeColor: Color = bossRig.runes.color.clone()
+  const eyes = (bossRig.visor as unknown as { material: MeshBasicMaterial }).material
+  const eyeColor: Color = eyes.color.clone()
   // Fighters cast moon shadows; the arena stone only receives them.
   for (const rig of [playerRig, bossRig]) {
     rig.root.traverse((node) => {
@@ -179,6 +150,8 @@ export function startGame(canvas: HTMLCanvasElement, options: StartOptions): Gam
   const shockwaves = new ShockwavePool(engine.scene, 6)
   const telegraph = new AreaTelegraph(engine.scene)
   const impactLight = new ImpactLight(engine.scene)
+  const hazardView = new HazardView(engine.scene, isMobile)
+  const director = new Director()
   const shake = new ScreenShake()
   const hitStop = new HitStop()
 
@@ -187,11 +160,24 @@ export function startGame(canvas: HTMLCanvasElement, options: StartOptions): Gam
   const hud = new HUD(stage, getGameText)
   hud.setBossName(getGameText('DARK KNIGHT'))
 
-  type GameState = 'idle' | 'countdown' | 'playing' | 'over' | 'win'
+  type GameState = 'idle' | 'intro' | 'playing' | 'over' | 'win'
   let gameState: GameState = 'idle'
   let paused = false
-  let countdownValue = 3
-  let countdownTimer = 0
+  // The Warden's staging during the intro: kneeling, rising, roaring, then ready.
+  let act: 'kneel' | 'rise' | 'stand' | 'roar' = 'kneel'
+  let actTime = 0
+  let introAge = 0
+  let glowLevel = 1
+  let felledTimer = 0
+  let playerSwinging = false
+  let bossSwinging = false
+  let emberTimer = 0
+  let deaths = 0
+  try {
+    deaths = Number(window.localStorage.getItem(DEATHS_KEY)) || 0
+  } catch {
+    // Storage can be unavailable; the count then lasts for this visit.
+  }
   let gameRunning = true
   let lastFrameTime = 0
   let accumulator = 0
@@ -283,13 +269,19 @@ export function startGame(canvas: HTMLCanvasElement, options: StartOptions): Gam
     hud.flash('rgba(200, 40, 20, 0.32)', 420)
     shake.add(0.6)
     bloomPulse = 1.4
-    playSound('hit', 0.45)
+    audio.roar()
+    audio.setIntensity(resolved)
     bossTrail.setColor(resolved >= 2 ? BOSS_TRAIL_RAGE : BOSS_TRAIL, resolved >= 3 ? 2.8 : 2.3)
     particles.spawn(boss.pos.x, boss.pos.y + 1.6, boss.pos.z, 46, {
       color: 0xff5a1e, speed: 6, up: 4, life: 1.1, gravity: 1.5, intensity: 2.4, radius: 0.6,
     })
     shockwaves.spawn(boss.pos.x, boss.pos.z, { radius: 6.5, duration: 0.9, color: 0xff4a1a, intensity: 2.2 })
     impactLight.flash(boss.pos.x, boss.pos.y + 2, boss.pos.z, { color: 0xff5a2a, intensity: 60, duration: 0.7 })
+    if (resolved >= 2 && gameState === 'playing' && !isMotionReduced()) {
+      player.setHeavy(false)
+      hud.setCinematic(true)
+      director.play(phaseScene(boss.pos, boss.heading, resolved), { onEnd: () => hud.setCinematic(false) })
+    }
   }
 
   const ctx = {
@@ -301,7 +293,7 @@ export function startGame(canvas: HTMLCanvasElement, options: StartOptions): Gam
         return
       }
       if (res === 'parried') {
-        playSound('block', 1.5)
+        audio.parry()
         hitStop.freeze(160)
         shake.add(0.4)
         bloomPulse = Math.max(bloomPulse, 0.9)
@@ -312,7 +304,7 @@ export function startGame(canvas: HTMLCanvasElement, options: StartOptions): Gam
         return
       }
       if (res === 'blocked') {
-        playSound('block', 1)
+        audio.clang()
         hitStop.freeze(50)
         shake.add(0.14)
         particles.spawn(pl.pos.x, hitY + 0.1, pl.pos.z, 12, { color: SPARK, speed: 4.5, life: 0.35, gravity: 10, dir: { x: -dir.x, y: 0.2, z: -dir.z }, intensity: 2.2 })
@@ -320,7 +312,8 @@ export function startGame(canvas: HTMLCanvasElement, options: StartOptions): Gam
         return
       }
       if (res === 'guardbroken') {
-        playSound('block', 0.7)
+        audio.clang(0.6)
+        audio.slam()
         hitStop.freeze(170)
         shake.add(0.5)
         hud.flash('rgba(251, 191, 36, 0.3)', 260)
@@ -329,7 +322,7 @@ export function startGame(canvas: HTMLCanvasElement, options: StartOptions): Gam
         return
       }
       const heavyHit = atk.damage >= 24 || pl.state === 'knockdown'
-      playSound('hit', heavyHit ? 0.8 : 1)
+      audio.flesh(heavyHit)
       hitStop.freeze(heavyHit ? 120 : 75)
       shake.add(Math.min(0.7, 0.22 + atk.damage * 0.013))
       hud.flash('rgba(160, 10, 20, 0.36)', 260)
@@ -342,14 +335,15 @@ export function startGame(canvas: HTMLCanvasElement, options: StartOptions): Gam
       const hitY = bs.pos.y + 1.6
       const dir = sparkDir(player.pos, bs.pos)
       if (res === 'blocked') {
-        playSound('block', 1.1)
+        audio.clang(1.15)
         shake.add(0.08)
         particles.spawn(bs.pos.x, hitY, bs.pos.z, 10, { color: SPARK, speed: 4, life: 0.3, gravity: 10, dir: { x: -dir.x, y: 0.2, z: -dir.z }, intensity: 2 })
         return
       }
       const crit = !!(atk.riposte || atk.critical)
       const heavy = !!(atk.heavy || atk.guardCounter)
-      playSound('hit', crit ? 0.55 : heavy ? 0.7 : 0.85)
+      if (crit) audio.crit()
+      else audio.flesh(heavy)
       hitStop.freeze(crit ? 240 : heavy ? 110 : 65)
       shake.add(crit ? 0.6 : heavy ? 0.3 : 0.16)
       particles.spawn(bs.pos.x, hitY, bs.pos.z, crit ? 40 : heavy ? 24 : 14, {
@@ -377,7 +371,7 @@ export function startGame(canvas: HTMLCanvasElement, options: StartOptions): Gam
         color: 0xffc35a, speed: 1.2, up: 2.6, life: 0.9, gravity: -0.6, intensity: 2, radius: 0.5,
       })
       impactLight.flash(pl.pos.x, pl.pos.y + 1.4, pl.pos.z, { color: 0xffb84a, intensity: 16, duration: 0.6 })
-      playSound('countdown', 0.9)
+      audio.heal()
       hud.setTell(getGameText('GREAT HEAL'), { duration: 1100 })
     },
 
@@ -406,9 +400,9 @@ export function startGame(canvas: HTMLCanvasElement, options: StartOptions): Gam
               particles.spawn(p.x, p.y, p.z, 14, { color: 0xff2a10, speed: 0.6, up: 0.4, life: 0.5, gravity: 0, intensity: 3 })
               impactLight.flash(p.x, p.y, p.z, { color: 0xff2a10, intensity: 30, duration: 0.45 })
             }
-            playSound('block', 0.6)
+            audio.warn()
           }
-          const label = data.name === 'ashenNova' ? 'ASHEN NOVA'
+          const label = data.name === 'emberRain' ? 'EMBER RAIN' : data.name === 'ashenNova' ? 'ASHEN NOVA'
             : data.name === 'jumpSlam' ? 'LEAPING SLAM'
               : data.unblockable ? 'UNBLOCKABLE SLAM' : ''
           if (label) hud.setTell(getGameText(label), { danger: true, duration: 1500 })
@@ -434,7 +428,7 @@ export function startGame(canvas: HTMLCanvasElement, options: StartOptions): Gam
           particles.spawn(x, 0.2, z, 16, { color: SPARK, speed: 6, up: 3, life: 0.4, gravity: 12, intensity: 2.4 })
           impactLight.flash(x, 0.8, z, { color: 0xffa24a, intensity: 48, duration: 0.35 })
           shake.add(0.55)
-          playSound('hit', 0.5)
+          audio.slam()
           break
         }
         case 'shockwave': {
@@ -447,6 +441,7 @@ export function startGame(canvas: HTMLCanvasElement, options: StartOptions): Gam
           bloomPulse = Math.max(bloomPulse, 1)
           hud.flash('rgba(255, 90, 30, 0.22)', 260)
           shake.add(0.3)
+          audio.flame(1)
           break
         }
         case 'roar':
@@ -454,10 +449,28 @@ export function startGame(canvas: HTMLCanvasElement, options: StartOptions): Gam
           shake.add(0.35)
           bloomPulse = Math.max(bloomPulse, 0.8)
           break
+        case 'wave':
+          audio.flame(0.8, 0.5)
+          shake.add(0.18)
+          impactLight.flash(num('x', boss.pos.x), 1.2, num('z', boss.pos.z), { color: 0xff6a2a, intensity: 34, duration: 0.4 })
+          break
+        case 'eruptionMark':
+          audio.flame(0.7, 0.16)
+          break
+        case 'eruption': {
+          const x = num('x', 0)
+          const z = num('z', 0)
+          hazardView.burst(x, z, num('radius', 1.4))
+          particles.spawn(x, 0.3, z, 18, { color: 0xff6a1e, speed: 3.4, up: 6, life: 0.8, gravity: 6, intensity: 2.4, radius: 0.9 })
+          impactLight.flash(x, 1.2, z, { color: 0xff6a2a, intensity: 40, duration: 0.35 })
+          shake.add(0.2)
+          audio.slam()
+          break
+        }
         case 'stanceBreak':
           hitStop.freeze(160)
           shake.add(0.4)
-          playSound('block', 0.55)
+          audio.clang(0.5)
           hud.setTell(getGameText('RIPOSTE READY'), { duration: 1400 })
           particles.spawn(boss.pos.x, boss.pos.y + 1.4, boss.pos.z, 20, { color: 0xfff1c4, speed: 3, life: 0.6, gravity: 4, intensity: 2.2 })
           break
@@ -494,7 +507,7 @@ export function startGame(canvas: HTMLCanvasElement, options: StartOptions): Gam
         case 'backstep':
         case 'rollAttack':
         case 'runAttack':
-          playSound('dodge', type === 'backstep' ? 1.25 : 0.9)
+          audio.roll()
           break
         default:
           break
@@ -513,9 +526,20 @@ export function startGame(canvas: HTMLCanvasElement, options: StartOptions): Gam
     bloomPulse = 1.6
     shake.add(0.7)
     telegraph.hide()
-    playSound('windowOpen', 0.9)
+    audio.crit()
+    audio.stopScore(2.5)
     hud.showLock(false)
+    hud.setTell('')
+    if (!isMotionReduced()) {
+      hud.setCinematic(true)
+      director.play(deathScene(boss.pos, boss.heading), { onEnd: () => hud.setCinematic(false) })
+    }
+    felledTimer = 1.7
     particles.spawn(boss.pos.x, boss.pos.y + 1.4, boss.pos.z, 60, { color: 0xffc66a, speed: 3, up: 3, life: 1.6, gravity: -0.4, intensity: 2.2, radius: 0.8, drag: 1 })
+  }
+
+  function showFelled() {
+    audio.bell(131, 0.5)
     hud.showCenter(getGameText('ENEMY FELLED'), {
       cls: 'felled',
       sub: getGameText('Press R to Play Again'),
@@ -528,12 +552,19 @@ export function startGame(canvas: HTMLCanvasElement, options: StartOptions): Gam
     gameState = 'over'
     slowMo = 1.1
     telegraph.hide()
-    playSound('gameOver', 1)
+    audio.stopScore(1.6)
+    audio.bell(55, 0.6)
+    deaths += 1
+    try {
+      window.localStorage.setItem(DEATHS_KEY, String(deaths))
+    } catch {
+      // Counted for this visit only.
+    }
     hud.flash('rgba(0, 0, 0, 0.55)', 900)
     hud.showLock(false)
     hud.showCenter(getGameText('YOU DIED'), {
       cls: 'died',
-      sub: getGameText('Press R to Restart'),
+      sub: `${getGameText('DEATHS')} ${deaths.toLocaleString(options.lang === 'ar' ? 'ar-SA' : 'en-US')} · ${getGameText('Press R to Restart')}`,
       retry: getGameText('RETRY'),
       onRetry: retryGame,
     })
@@ -541,10 +572,86 @@ export function startGame(canvas: HTMLCanvasElement, options: StartOptions): Gam
 
   function retryGame() {
     hud.showCenter('')
-    resetGame(true)
+    director.stop()
+    resetFight()
+    startFight()
   }
 
-  function resetGame(skipCountdown = false) {
+  /** 0 = the fire in him is out, 1 = eyes and runes burning. */
+  const setGlow = (level: number) => {
+    glowLevel = level
+    eyes.color.copy(eyeColor).multiplyScalar(0.02 + level * 0.98)
+    bossRig.runes.color.copy(runeColor).multiplyScalar(0.03 + level * 0.97)
+  }
+
+  function playIntro() {
+    gameState = 'intro'
+    act = 'kneel'
+    actTime = 0
+    introAge = 0
+    setGlow(0)
+    hud.showBossBar(false)
+    hud.setCinematic(true, getGameText('SKIP'))
+    hud.fadeIn()
+    audio.startScore()
+    audio.setIntensity(0)
+    audio.bell(65, 0.5)
+    const fightView = () => solveCameraTargets({ playerPos: player.pos, bossPos: boss.pos, aspect: engine.camera.aspect, locked: true })
+    director.play(introScene(boss.pos, player.pos, fightView), { onCue, onEnd: startFight })
+  }
+
+  function onCue(cue: string) {
+    const x = boss.pos.x
+    const z = boss.pos.z
+    if (cue === 'line1') hud.setLine(getGameText('CINE_LINE_1'))
+    if (cue === 'line2') hud.setLine(getGameText('CINE_LINE_2'))
+    if (cue === 'lineOff') hud.setLine('')
+    if (cue === 'eyes') {
+      audio.bell(49, 0.5)
+      audio.flame(0.9, 0.2)
+      impactLight.flash(x, 1.5, z + 0.6, { color: 0xff5a2a, intensity: 14, duration: 1.2 })
+      eyes.color.copy(eyeColor)
+    }
+    if (cue === 'rise') { act = 'rise'; actTime = 0; audio.clang(0.55) }
+    if (cue === 'ignite') {
+      setGlow(1)
+      audio.flame(1.2, 0.55)
+      const tip = bladeTipWorld(bossRig)
+      if (tip) particles.spawn(tip.x, tip.y, tip.z, 40, { color: 0xff6a1e, speed: 2.2, up: 3, life: 1, gravity: 0.5, intensity: 2.6, radius: 0.4 })
+      impactLight.flash(x, 1.4, z + 0.5, { color: 0xff6a2a, intensity: 50, duration: 0.8 })
+      bloomPulse = 1
+    }
+    if (cue === 'roar') {
+      act = 'roar'
+      actTime = 0
+      audio.roar()
+    }
+    if (cue === 'title') {
+      hud.setTitle(getGameText('CINE_NAME'), getGameText('CINE_EPITHET'))
+      audio.bell(98, 0.6)
+      shake.add(0.65)
+      bloomPulse = 1.3
+      shockwaves.spawn(x, z, { radius: 7, duration: 1.1, color: 0xff5a2a, intensity: 2 })
+      particles.spawn(x, 0.3, z, 60, { color: 0xff6a2a, speed: 6, up: 3.4, life: 1.3, gravity: 1.4, intensity: 2.2, radius: 0.8 })
+    }
+    if (cue === 'titleOff') hud.setTitle('', '')
+    if (cue === 'ready') act = 'stand'
+  }
+
+  function startFight() {
+    if (gameState === 'playing') return
+    gameState = 'playing'
+    act = 'stand'
+    setGlow(1)
+    hud.setCinematic(false)
+    hud.showBossBar(true)
+    audio.startScore()
+    audio.setIntensity(1)
+    // He gives you a breath, not two.
+    boss.thinkTimer = 0.7
+  }
+
+  function resetFight() {
     player.setDifficulty(difficulty)
     boss.setDifficulty(difficulty)
     player.reset()
@@ -554,27 +661,20 @@ export function startGame(canvas: HTMLCanvasElement, options: StartOptions): Gam
     wasVulnerable = false
     slowMo = 0
     bloomPulse = 0
+    felledTimer = 0
+    gameState = 'intro'
     telegraph.hide()
     playerTrail.setColor(PLAYER_TRAIL, 1.5)
     bossTrail.setColor(BOSS_TRAIL, 2.1)
     hud.setBossName(getGameText('DARK KNIGHT'))
     hud.resetBossDamage()
-    hud.showBossBar(true)
+    boss.hazards.length = 0
     hud.setBars(1, 1, player.estus, player.estusMax, 1)
     hud.setBoss(1, 0, 1, false)
     hud.setLowHealth(false)
     hud.setTell('')
     hud.showCenter('')
-    if (skipCountdown) {
-      gameState = 'playing'
-      hud.showCenter(getGameText('GO!'), { cls: 'good', duration: 600 })
-      playSound('countdown', 1.3)
-    } else {
-      gameState = 'countdown'
-      countdownValue = 3
-      countdownTimer = 0
-      hud.showCenter(String(countdownValue), { cls: 'count' })
-    }
+    hud.fadeIn()
   }
 
   const updateCameraBasis = () => {
@@ -588,26 +688,44 @@ export function startGame(canvas: HTMLCanvasElement, options: StartOptions): Gam
     camRight.z = camFwd.x
   }
 
+  function spillEmbers(dt: number, every: number) {
+    emberTimer -= dt
+    if (emberTimer > 0) return
+    emberTimer = every
+    const tip = bladeTipWorld(bossRig)
+    const k = Math.random()
+    const x = tip && k < 0.6 ? tip.x + (boss.pos.x - tip.x) * k : boss.pos.x + (Math.random() - 0.5) * 0.8
+    const y = tip && k < 0.6 ? tip.y + (1.3 - tip.y) * k : 1 + Math.random() * 1.4
+    const z = tip && k < 0.6 ? tip.z + (boss.pos.z - tip.z) * k : boss.pos.z + (Math.random() - 0.5) * 0.8
+    particles.spawn(x, y, z, 1, { color: 0xff6a22, speed: 0.4, up: 1.1, life: 1.1, gravity: -0.5, intensity: 2.2 })
+  }
+
   function tick(dt: number) {
-    if (gameState === 'countdown') {
-      countdownTimer += dt
-      if (countdownTimer >= 1) {
-        countdownTimer = 0
-        if (countdownValue > 1) {
-          countdownValue--
-          hud.showCenter(String(countdownValue), { cls: 'count' })
-          playSound('countdown', 1)
-        } else {
-          gameState = 'playing'
-          hud.showCenter(getGameText('GO!'), { cls: 'good', duration: 600 })
-          playSound('countdown', 1.4)
-        }
-      }
+    if (gameState === 'intro') {
+      introAge += dt
+      actTime += dt
+      player.rig.pose('idle', introAge, dt, {})
+      const cloak = bossRig.pose
+      if (act === 'kneel') cloak('stanceBreak', introAge, dt, { progress: 0.5 })
+      else if (act === 'rise') cloak('stanceBreak', introAge, dt, { progress: 0.5 + 0.5 * Math.min(1, actTime / 2.1) ** 0.42 })
+      else if (act === 'roar' && actTime < 2.5) cloak('roar', actTime, dt, { progress: actTime / 2.5 })
+      else cloak('idle', introAge, dt, {})
+      if (act !== 'kneel' || introAge > 5.9) spillEmbers(dt, 0.09)
       return
     }
-    if (gameState !== 'playing' && gameState !== 'over' && gameState !== 'win') return
+    if (felledTimer > 0) {
+      felledTimer -= dt
+      if (felledTimer <= 0 && gameState === 'win') showFelled()
+    }
+    if (gameState === 'idle') {
+      introAge += dt
+      player.rig.pose('idle', introAge, dt, {})
+      bossRig.pose('stanceBreak', introAge, dt, { progress: 0.5 })
+      return
+    }
 
     updateMoveVec()
+    if (director.playing) input.moveVec.x = input.moveVec.z = 0
     player.update(dt, input, boss, ctx)
     boss.update(dt, player, ctx)
 
@@ -630,6 +748,15 @@ export function startGame(canvas: HTMLCanvasElement, options: StartOptions): Gam
       hud.setTell(getGameText('RIPOSTE READY'), { duration: 1200 })
     }
     wasVulnerable = !!boss.vulnerable
+
+    // Steel through air, once per swing.
+    if (player.trailActive && !playerSwinging) audio.swing(Boolean(player.currentAttack?.heavy))
+    if (boss.trailActive && !bossSwinging) audio.swing(true)
+    playerSwinging = player.trailActive
+    bossSwinging = boss.trailActive
+    // From phase two the Warden sheds embers, thicker as he burns out.
+    if (boss.phase >= 2 && !boss.dead) spillEmbers(dt, boss.phase >= 3 ? 0.05 : 0.1)
+    if (boss.dead && glowLevel > 0) setGlow(Math.max(0, glowLevel - dt * 0.5))
 
     // Heavy footfalls: the Warden's advance kicks up grit.
     if (boss.state === 'approach') {
@@ -675,9 +802,12 @@ export function startGame(canvas: HTMLCanvasElement, options: StartOptions): Gam
     shockwaves.update(fxDt)
     telegraph.update(fxDt)
     impactLight.update(fxDt)
+    hazardView.update(fxDt, boss.hazards, COMBAT_TUNING.ERUPTION_FUSE, COMBAT_TUNING.WAVE_LIFE)
     engine.updateEnvironment(fxDt)
     updateCameraBasis()
-    engine.updateCamera(dtReal, player.pos, player.heading ?? 0, boss.pos, input.locked && !boss.dead)
+    if (!paused) director.update(dtReal)
+    if (director.playing) engine.setView(director.position, director.look, director.fov)
+    else engine.updateCamera(dtReal, player.pos, player.heading ?? 0, boss.pos, input.locked && !boss.dead)
     engine.updatePerformance?.(dtReal)
 
     // Trails sample the blade after the pose for this frame has been applied.
@@ -695,10 +825,10 @@ export function startGame(canvas: HTMLCanvasElement, options: StartOptions): Gam
     }
 
     // Lock-on marker rides on the boss's projected chest position.
-    if (input.locked && !boss.dead && (gameState === 'playing' || gameState === 'countdown')) {
+    if (input.locked && !boss.dead && !director.playing && gameState === 'playing') {
       engine.camera.updateMatrixWorld()
       const s = worldToScreen(
-        { x: boss.pos.x, y: boss.pos.y + 2.35, z: boss.pos.z },
+        { x: boss.pos.x, y: boss.pos.y + 1.75, z: boss.pos.z },
         engine.camera,
         canvas,
       )
@@ -711,29 +841,41 @@ export function startGame(canvas: HTMLCanvasElement, options: StartOptions): Gam
   }
 
   // ---------- Input ----------
+  const canAct = () => gameState === 'playing' && !paused && !director.playing
+  /** Any press after the first moment skips the intro. */
+  const skipIntro = () => {
+    if (gameState !== 'intro' || !director.playing || introAge < 0.5) return false
+    hud.fadeIn()
+    director.stop()
+    return true
+  }
   const setHeavy = (held: boolean) => {
-    if (held && (gameState !== 'playing' || paused)) return
+    if (held && !canAct()) return
     player.setHeavy(held)
   }
 
   const onKeyDown = (e: KeyboardEvent) => {
     if (!gameRunning) return
     const k = e.key.toLowerCase()
+    if (!e.repeat && [' ', 'enter', 'j', 'e'].includes(k) && skipIntro()) {
+      e.preventDefault()
+      return
+    }
     input.keys[k] = true
     if (k === 'shift') input.sprint = true
 
-    if (k === 'p' && !e.repeat && (gameState === 'playing' || gameState === 'countdown')) {
+    if (k === 'p' && !e.repeat && canPause()) {
       togglePause()
       return
     }
     if (paused) return
 
-    if (gameState === 'playing' && !e.repeat) {
+    if (canAct() && !e.repeat) {
       if (k === 'j') player.tryAttack()
       if (k === 'l') setHeavy(true)
       if (k === ' ') {
         e.preventDefault()
-        if (player.tryRoll(currentRollDir(), input.locked)) playSound('dodge', 1)
+        if (player.tryRoll(currentRollDir(), input.locked)) audio.roll()
       }
       if (k === 'e') {
         if (player.estus <= 0) hud.setTell(getGameText('NO FLASKS'), { duration: 900 })
@@ -758,7 +900,7 @@ export function startGame(canvas: HTMLCanvasElement, options: StartOptions): Gam
   }
 
   const onMouseDown = (e: MouseEvent) => {
-    if (!gameRunning || paused || gameState !== 'playing') return
+    if (!gameRunning || skipIntro() || !canAct()) return
     if (e.button === 0) player.tryAttack()
     if (e.button === 1) {
       e.preventDefault()
@@ -805,17 +947,17 @@ export function startGame(canvas: HTMLCanvasElement, options: StartOptions): Gam
   }
 
   bindAction('btnAttack', () => {
-    if (gameState === 'playing' && !paused) player.tryAttack()
+    if (!skipIntro() && canAct()) player.tryAttack()
   })
   bindAction('btnHeavy', () => setHeavy(true), () => player.setHeavy(false))
   bindAction('btnRoll', () => {
-    if (gameState !== 'playing' || paused) return
-    if (player.tryRoll(currentRollDir(), input.locked)) playSound('dodge', 1)
+    if (!canAct()) return
+    if (player.tryRoll(currentRollDir(), input.locked)) audio.roll()
   })
   bindAction(
     'btnBlock',
     () => {
-      if (gameState !== 'playing' || paused) return
+      if (!canAct()) return
       input.blockHeld = true
       player.setBlock(true)
     },
@@ -825,7 +967,7 @@ export function startGame(canvas: HTMLCanvasElement, options: StartOptions): Gam
     },
   )
   bindAction('btnHeal', () => {
-    if (gameState === 'playing' && !paused) player.tryHeal(ctx)
+    if (canAct()) player.tryHeal(ctx)
   })
   bindAction('btnLock', () => {
     input.locked = !input.locked
@@ -843,9 +985,14 @@ export function startGame(canvas: HTMLCanvasElement, options: StartOptions): Gam
   mobileExit?.addEventListener('click', onExit)
   mobileRestart?.addEventListener('click', onRestart)
 
+  function canPause() {
+    return gameState === 'playing' || gameState === 'intro'
+  }
+
   function togglePause() {
-    if (gameState !== 'playing' && gameState !== 'countdown') return
+    if (!canPause()) return
     paused = !paused
+    audio.pause(paused)
     if (paused) player.setHeavy(false)
     options.onPauseChange?.(paused)
   }
@@ -874,6 +1021,7 @@ export function startGame(canvas: HTMLCanvasElement, options: StartOptions): Gam
     }
     if (paused) {
       paused = false
+      audio.pause(false)
       options.onPauseChange?.(false)
     }
     clearInput()
@@ -882,10 +1030,11 @@ export function startGame(canvas: HTMLCanvasElement, options: StartOptions): Gam
 
   // Start: render the cathedral behind the intro screen; the fight begins on demand.
   hud.showBossBar(false)
-  playSound('windowOpen', 1)
+  setGlow(0)
   engine.resize()
   lastFrameTime = 0
   accumulator = 0
+  void engine.prewarm()
   requestAnimationFrame(gameLoop)
 
   const onWindowResize = () => engine.resize()
@@ -894,8 +1043,10 @@ export function startGame(canvas: HTMLCanvasElement, options: StartOptions): Gam
   return {
     begin() {
       if (gameState !== 'idle') return
-      playSound('countdown', 1.2)
-      resetGame(false)
+      audio.unlock()
+      resetFight()
+      // Plays in reduced motion too: the visitor asked for it, and one press skips it.
+      playIntro()
     },
     togglePause,
     clearInput,
@@ -909,6 +1060,7 @@ export function startGame(canvas: HTMLCanvasElement, options: StartOptions): Gam
     },
     dispose() {
       gameRunning = false
+      audio.dispose()
       window.removeEventListener('resize', onWindowResize)
       window.removeEventListener('soundToggle', onSoundEvt)
       document.removeEventListener('keydown', onKeyDown)

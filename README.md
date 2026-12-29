@@ -1,6 +1,6 @@
 # Turki Alshaalan — Portfolio
 
-Terminal × IDE styled portfolio for **Turki Alshaalan** — Software Engineer × AI Developer × Game Developer.
+Terminal × IDE styled portfolio for **Turki Alshaalan** — Quality Assurance × Enterprise Applications × Software × AI × Games.
 
 Live: [trookish.github.io/turki-alshaalan-portfolio](https://trookish.github.io/turki-alshaalan-portfolio/)
 
@@ -9,6 +9,7 @@ Live: [trookish.github.io/turki-alshaalan-portfolio](https://trookish.github.io/
 - **Vite + React 19 + TypeScript**
 - **Tailwind CSS v4** (design tokens → utility classes)
 - **three.js** battle game (lazy-loaded, code-split)
+- **anime.js** scroll timeline, title decode and staggered reveals
 - No router — hash anchors + IntersectionObserver
 
 ## Features
@@ -16,12 +17,14 @@ Live: [trookish.github.io/turki-alshaalan-portfolio](https://trookish.github.io/
 - EN / AR with full RTL support (`lang` + `dir` on `<html>`)
 - Dark (AMOLED terminal) / light (paper) theme
 - Print-to-CV via browser print (`print.css`)
-- 3D souls-like battle game modal (keyboard + mobile touch controls)
+- ASCII art backdrop (WebGL) that morphs between nine 3D shapes as the page scrolls
+- Status bar of rounded widgets that collapse one by one or all together (persisted), with a motion switch
+- 3D souls-like boss fight: skippable boss cinematic, three phases, three difficulties, keyboard + touch
 - Hover / click UI sounds (toggleable, persisted)
 - Project showcase gallery modal (images + YouTube embeds)
 - Certificate zoom modal
 - Command palette (`Ctrl+K` / `⌘K`)
-- Discipline filters: Software × AI × Game Dev
+- Project filters: Software × Enterprise Apps × AI × Game Dev
 
 ## Develop
 
@@ -35,6 +38,7 @@ npm run dev
 ```bash
 npm run lint
 npm run build   # tsc -b && vite build
+node --test tests/game/*.mjs
 ```
 
 ## Deploy
@@ -50,6 +54,7 @@ src/
   components/   # Nav, StatusBar, palette, modals
   data/         # Typed content (projects, skills, certs, …) with {en, ar}
   features/
+    ascii/      # Scroll-driven ASCII scene (shapes, renderer, timeline)
     game/       # Battle game runtime + three.js modules (lazy)
     sound/      # Hover/click sound provider
   i18n/         # Message catalog + LanguageProvider
@@ -57,7 +62,7 @@ src/
   styles/       # tokens, components, print
   theme/        # ThemeProvider
   ui/           # Overlay context (showcase/cert/game/palette)
-public/         # images, Sounds, CV
+public/         # images, video, CV
 cv/             # CV source (HTML) that renders public/CV/Turki_Alshalaan_CV.pdf
 legacy/         # Old vanilla site (reference only, gitignored)
 ```

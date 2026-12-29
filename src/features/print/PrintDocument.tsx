@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { useI18n } from '../../i18n/LanguageContext'
 import type { MessageKey } from '../../i18n/messages'
 import type { Discipline, Project } from '../../data/types'
+import { MentionText } from '../../components/MentionText'
 import { profile } from '../../data/profile'
 import { projects } from '../../data/projects'
 import { experience } from '../../data/experience'
@@ -134,7 +135,6 @@ function Cover() {
   const { t, b, lang } = useI18n()
   const contact = [
     { key: 'contact_email' as MessageKey, value: profile.email },
-    { key: 'contact_phone' as MessageKey, value: profile.phone },
     { key: 'contact_location' as MessageKey, value: b(profile.location) },
     { key: 'contact_linkedin' as MessageKey, value: short(profile.linkedin) },
     { key: 'contact_github' as MessageKey, value: short(profile.github) },
@@ -183,7 +183,7 @@ function Cover() {
 
           <p
             className="pdf-cover-lede"
-            dangerouslySetInnerHTML={{ __html: profile.about[0].text[lang] }}
+            dangerouslySetInnerHTML={{ __html: profile.summary[lang] }}
           />
 
           <div className="pdf-cover-block">
@@ -236,7 +236,9 @@ function AboutPage() {
           {profile.about.map((block) => (
             <div className="pdf-block" key={block.labelKey}>
               <h3 className="pdf-label">{t(block.labelKey)}</h3>
-              <p className="pdf-prose" dangerouslySetInnerHTML={{ __html: block.text[lang] }} />
+              <p className="pdf-prose">
+                <MentionText text={block.text[lang]} plain />
+              </p>
             </div>
           ))}
         </div>
@@ -326,7 +328,7 @@ function ProjectsGamesPage() {
 function ExperiencePage() {
   const { t, b } = useI18n()
   const stack = skillCategories.filter((c) => c.discipline !== 'core').slice(0, 3)
-  const recent = projects.slice(0, 4)
+  const recent = ['masarflow', 'saudi-plate-predictor', 'documind', 'lumi-city-rush'].flatMap((id) => projects.filter((p) => p.id === id))
 
   return (
     <SectionPage
@@ -355,16 +357,12 @@ function ExperiencePage() {
                   <span className="pdf-label">{t('contact_location')}</span>
                   <span className="pdf-fact-val">{b(item.description)}</span>
                 </div>
-                <div className="pdf-job-fact">
-                  <span className="pdf-label">{t('print_focus')}</span>
-                  <span className="pdf-fact-val">
-                    {profile.disciplines.map((d) => b(d.label)).join(' · ')}
-                  </span>
-                </div>
-                <div className="pdf-job-fact">
-                  <span className="pdf-label">{t('print_availability_label')}</span>
-                  <span className="pdf-fact-val">{t('print_availability')}</span>
-                </div>
+                {item.current && (
+                  <div className="pdf-job-fact">
+                    <span className="pdf-label">{t('print_availability_label')}</span>
+                    <span className="pdf-fact-val">{t('print_availability')}</span>
+                  </div>
+                )}
               </div>
             </div>
           </article>
@@ -570,13 +568,14 @@ function ContactPage() {
   const { t, b, lang } = useI18n()
   const rows = [
     { key: 'contact_email' as MessageKey, value: profile.email },
-    { key: 'contact_phone' as MessageKey, value: profile.phone },
     { key: 'contact_location' as MessageKey, value: b(profile.location) },
   ]
   const links = [
     { key: 'contact_linkedin' as MessageKey, value: short(profile.linkedin) },
     { key: 'contact_github' as MessageKey, value: short(profile.github) },
     { key: 'contact_itch' as MessageKey, value: short(profile.itch) },
+    { key: 'contact_twitter' as MessageKey, value: short(profile.twitter) },
+    { key: 'contact_discord' as MessageKey, value: profile.discord },
   ]
 
   return (
@@ -587,7 +586,7 @@ function ContactPage() {
           {profile.email}
         </a>
         <p className="pdf-contact-line">
-          {profile.phone} · {b(profile.location)}
+          {b(profile.location)}
         </p>
         <p className="pdf-contact-note">{t('print_availability')}</p>
       </div>

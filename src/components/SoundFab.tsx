@@ -9,6 +9,7 @@ export function SoundFab() {
     <button
       type="button"
       className={`sound-fab${enabled ? '' : ' muted'}`}
+      data-sound="none"
       onClick={toggle}
       aria-pressed={!enabled}
       aria-label={enabled ? t('sound_on') : t('sound_off')}

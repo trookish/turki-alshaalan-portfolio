@@ -4,6 +4,7 @@ import { ThemeProvider } from './theme/ThemeProvider'
 import { SoundProvider } from './features/sound/SoundProvider'
 import { OverlayProvider, useOverlay } from './ui/OverlayContext'
 import { NavBar } from './components/NavBar'
+import { FirstVisitGuide } from './components/FirstVisitGuide'
 import { StatusBar } from './components/StatusBar'
 import { CommandPalette } from './components/CommandPalette'
 import { ShowcaseModal } from './components/ShowcaseModal'
@@ -26,11 +27,15 @@ import { Contact } from './sections/Contact'
 import { Footer } from './sections/Footer'
 import { GameModal } from './features/game/GameModal'
 import { PrintProvider } from './features/print/PrintProvider'
+import { AsciiBackdrop, AsciiGap } from './features/ascii/AsciiBackdrop'
+import { useMotion } from './hooks/useMotion'
 import { useReveal } from './hooks/usePage'
 
 function Pages() {
   const overlay = useOverlay()
+  const { lang } = useI18n()
   useReveal([])
+  useMotion(lang)
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -45,21 +50,31 @@ function Pages() {
 
   return (
     <>
+      <AsciiBackdrop paused={overlay.gameOpen || overlay.itchOpen} />
       <NavBar onOpenPalette={() => overlay.setPaletteOpen(true)} onPlayGame={() => overlay.setGameOpen(true)} />
       <main>
         <Hero />
+        <AsciiGap />
         <About />
+        <AsciiGap />
         <Projects />
+        <AsciiGap />
         <Experience />
+        <AsciiGap />
         <Education />
+        <AsciiGap />
         <Skills />
+        <AsciiGap />
         <Certifications />
+        <AsciiGap />
         <Achievements />
+        <AsciiGap />
         <Contact />
         <Footer />
       </main>
       <StatusBar onOpenPalette={() => overlay.setPaletteOpen(true)} />
       <SoundFab />
+      <FirstVisitGuide />
       {overlay.paletteOpen && <CommandPalette />}
       <ShowcaseModal />
       <CaseStudyModal />

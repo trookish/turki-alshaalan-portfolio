@@ -548,9 +548,11 @@ test('stance break kneels onto the floor and plants the blade', () => {
 test('roar opens the chest and backstep hops clear', () => {
     const rig = createKnight();
     settle(rig, 'idle', {}, 20);
-    const guardArm = rig.armL.rotation.z;
+    // Real hand spread: a rotation sign alone once passed with both hands over the face.
+    const reach = () => worldOf(rig.shield).distanceTo(worldOf(rig.sword));
+    const guardReach = reach();
     settle(rig, 'roar', { progress: 0.5 }, 45);
-    assert.ok(rig.armL.rotation.z > guardArm + 0.3, 'roar must fling the arms wide');
+    assert.ok(reach() > guardReach + 0.35, `roar must fling the arms wide (${guardReach.toFixed(2)} -> ${reach().toFixed(2)})`);
     assert.ok(rig.upper.rotation.x < 0.02, 'roar must open the chest, not hunch it');
     assertSoles(rig, 'roar');
     let hop = 0;

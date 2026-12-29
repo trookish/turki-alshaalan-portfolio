@@ -19,14 +19,17 @@ export function Experience() {
 
   return (
     <Section id="experience" num="03" titleKey="experience_title" subtitleKey="experience_subtitle">
-      <div className="grid gap-4 max-w-3xl">
+      <div className="exp-list grid gap-5 md:grid-cols-2">
         {experience.map((item) => (
-          <article key={item.organization.en} className="exp-card window flex gap-4 p-4 md:p-5">
-            <div className="h-14 w-14 shrink-0 overflow-hidden border border-line bg-inset">
-              <img src={item.logo} alt="" className="h-full w-full object-contain p-1.5" loading="lazy" />
+          <article key={item.organization.en} id={item.focus && `job-${item.focus}`} className={`exp-card window${item.current ? ' is-current' : ''}`}>
+            <div className="logo-media logo-media-lg" style={{ background: item.logoBg }}>
+              <img src={item.logoLarge ?? item.logo} alt="" loading="lazy" style={{ scale: item.logoZoom }} />
             </div>
-            <div className="min-w-0">
-              <h3 className="font-mono text-base font-bold text-ink">{b(item.title)}</h3>
+            <div className="logo-body">
+              <h3 className="exp-title font-mono text-base font-bold text-ink">
+                {b(item.title)}
+                {item.current && <span className="exp-current">{t('exp_current')}</span>}
+              </h3>
               <p className="font-mono text-sm text-green">{b(item.organization)}</p>
               <p className="text-sm text-ink2">{b(item.description)}</p>
               <span className="mt-1 inline-block font-mono text-xs text-ink3">{b(item.date)}</span>

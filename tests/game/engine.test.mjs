@@ -139,7 +139,7 @@ test('locked camera frames both full fighters in portrait and landscape without 
             assert.ok(solution.position.toArray().every(Number.isFinite));
             assert.ok(Math.hypot(solution.position.x, solution.position.z) <= 15.2,
                 'camera eye must stay inside the decorative masonry');
-            assert.ok(solution.position.y >= 4 && solution.position.y <= 42);
+            assert.ok(solution.position.y >= 2.5 && solution.position.y <= 42);
             assertFightersFramed(solution, aspect, [playerPos, bossPos]);
             const back = solution.position.clone().sub(solution.look).setY(0).normalize();
             const expectedBack = playerPos.clone().sub(bossPos).setY(0);

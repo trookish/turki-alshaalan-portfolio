@@ -8,19 +8,22 @@ import { DownloadIcon } from '../components/icons'
 type Status = 'idle' | 'sending' | 'ok' | 'err'
 
 interface Item {
-  labelKey: 'contact_email' | 'contact_phone' | 'contact_location' | 'contact_linkedin' | 'contact_github' | 'contact_itch'
+  labelKey: 'contact_email' | 'contact_location' | 'contact_linkedin' | 'contact_github' | 'contact_itch' | 'contact_twitter' | 'contact_discord'
   value: string
   href?: string
-  icon: 'mail' | 'phone' | 'pin' | 'in' | 'git' | 'itch'
+  /** Clicking copies the value, for accounts without a link. */
+  copy?: boolean
+  icon: 'mail' | 'pin' | 'in' | 'git' | 'itch' | 'x' | 'discord'
 }
 
 const items: Item[] = [
   { labelKey: 'contact_email', value: profile.email, href: `mailto:${profile.email}`, icon: 'mail' },
-  { labelKey: 'contact_phone', value: profile.phone, href: profile.phoneHref, icon: 'phone' },
   { labelKey: 'contact_location', value: profile.location.en, icon: 'pin' },
   { labelKey: 'contact_linkedin', value: 'linkedin.com/in/turki-alshaalan', href: profile.linkedin, icon: 'in' },
   { labelKey: 'contact_github', value: 'github.com/trookish', href: profile.github, icon: 'git' },
   { labelKey: 'contact_itch', value: 'trookish.itch.io', href: profile.itch, icon: 'itch' },
+  { labelKey: 'contact_twitter', value: '@trookishln', href: profile.twitter, icon: 'x' },
+  { labelKey: 'contact_discord', value: profile.discord, copy: true, icon: 'discord' },
 ]
 
 function Icon({ name }: { name: Item['icon'] }) {
@@ -31,12 +34,6 @@ function Icon({ name }: { name: Item['icon'] }) {
         <svg {...common}>
           <rect x="2" y="4" width="20" height="16" rx="2" />
           <path d="m22 7-10 6L2 7" />
-        </svg>
-      )
-    case 'phone':
-      return (
-        <svg {...common}>
-          <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.79 19.79 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z" />
         </svg>
       )
     case 'pin':
@@ -58,6 +55,18 @@ function Icon({ name }: { name: Item['icon'] }) {
           <path d="M12 2C6.48 2 2 6.58 2 12.23c0 4.51 2.87 8.34 6.84 9.69.5.09.68-.22.68-.49 0-.24-.01-.87-.01-1.71-2.78.62-3.37-1.37-3.37-1.37-.45-1.19-1.11-1.51-1.11-1.51-.91-.64.07-.62.07-.62 1 .07 1.53 1.06 1.53 1.06.89 1.57 2.34 1.11 2.91.85.09-.66.35-1.11.63-1.37-2.22-.26-4.56-1.14-4.56-5.07 0-1.12.39-2.03 1.03-2.75-.1-.26-.45-1.3.1-2.71 0 0 .84-.28 2.75 1.05A9.3 9.3 0 0 1 12 6.93c.85 0 1.71.12 2.51.35 1.9-1.33 2.74-1.05 2.74-1.05.55 1.41.2 2.45.1 2.71.64.72 1.03 1.63 1.03 2.75 0 3.94-2.34 4.8-4.57 5.06.36.32.68.94.68 1.9 0 1.37-.01 2.47-.01 2.81 0 .27.18.59.69.49A10.02 10.02 0 0 0 22 12.23C22 6.58 17.52 2 12 2z" />
         </svg>
       )
+    case 'x':
+      return (
+        <svg {...common} fill="currentColor" stroke="none">
+          <path d="M14.234 10.162 22.977 0h-2.072l-7.591 8.824L7.251 0H.258l9.168 13.343L.258 24H2.33l8.016-9.318L16.749 24h6.993zm-2.837 3.299-.929-1.329L3.076 1.56h3.182l5.965 8.532.929 1.329 7.754 11.09h-3.182z" />
+        </svg>
+      )
+    case 'discord':
+      return (
+        <svg {...common} fill="currentColor" stroke="none">
+          <path d="M20.317 4.3698a19.7913 19.7913 0 00-4.8851-1.5152.0741.0741 0 00-.0785.0371c-.211.3753-.4447.8648-.6083 1.2495-1.8447-.2762-3.68-.2762-5.4868 0-.1636-.3933-.4058-.8742-.6177-1.2495a.077.077 0 00-.0785-.037 19.7363 19.7363 0 00-4.8852 1.515.0699.0699 0 00-.0321.0277C.5334 9.0458-.319 13.5799.0992 18.0578a.0824.0824 0 00.0312.0561c2.0528 1.5076 4.0413 2.4228 5.9929 3.0294a.0777.0777 0 00.0842-.0276c.4616-.6304.8731-1.2952 1.226-1.9942a.076.076 0 00-.0416-.1057c-.6528-.2476-1.2743-.5495-1.8722-.8923a.077.077 0 01-.0076-.1277c.1258-.0943.2517-.1923.3718-.2914a.0743.0743 0 01.0776-.0105c3.9278 1.7933 8.18 1.7933 12.0614 0a.0739.0739 0 01.0785.0095c.1202.099.246.1981.3728.2924a.077.077 0 01-.0066.1276 12.2986 12.2986 0 01-1.873.8914.0766.0766 0 00-.0407.1067c.3604.698.7719 1.3628 1.225 1.9932a.076.076 0 00.0842.0286c1.961-.6067 3.9495-1.5219 6.0023-3.0294a.077.077 0 00.0313-.0552c.5004-5.177-.8382-9.6739-3.5485-13.6604a.061.061 0 00-.0312-.0286zM8.02 15.3312c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9555-2.4189 2.157-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.9555 2.4189-2.1569 2.4189zm7.9748 0c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9554-2.4189 2.1569-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.946 2.4189-2.1568 2.4189Z" />
+        </svg>
+      )
     case 'itch':
       return (
         <svg {...common} fill="currentColor" stroke="none">
@@ -67,37 +76,39 @@ function Icon({ name }: { name: Item['icon'] }) {
   }
 }
 
-async function sendViaFormSubmit(payload: {
+/** The free form service can take about a minute, so wait well past that before giving up. */
+const SEND_TIMEOUT_MS = 120_000
+const SLOW_AFTER_MS = 6_000
+
+interface Message {
   name: string
   email: string
   subject: string
   message: string
-}) {
-  const endpoint = `https://formsubmit.co/ajax/${encodeURIComponent(profile.email)}`
-  const res = await fetch(endpoint, {
+}
+
+/**
+ * The visitor's subject is the email's subject, and their message is its text.
+ * Neither route needs a secret in this page.
+ */
+async function sendMessage(msg: Message) {
+  const own = profile.contactEndpoint
+  const res = await fetch(own || `https://formsubmit.co/ajax/${encodeURIComponent(profile.email)}`, {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Accept: 'application/json',
-    },
-    body: JSON.stringify({
-      _subject: `[portfolio] ${payload.subject}`,
-      _template: 'table',
-      _captcha: 'false',
-      Name: payload.name,
-      Email: payload.email,
-      Subject: payload.subject,
-      Message: payload.message,
-    }),
+    signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
+    // Lets a message finish sending if the visitor leaves early.
+    keepalive: true,
+    // Google Apps Script accepts plain text only, because it cannot answer a browser's pre-check for JSON.
+    headers: own ? { 'Content-Type': 'text/plain;charset=utf-8' } : { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify(
+      own
+        ? msg
+        : { _subject: msg.subject, _replyto: msg.email, _template: 'basic', message: `${msg.message}\n\n${msg.name}\n${msg.email}` },
+    ),
   })
-  const data = (await res.json().catch(() => ({}))) as {
-    success?: string | boolean
-    message?: string
-  }
+  const data = (await res.json().catch(() => ({}))) as { success?: string | boolean; message?: string }
   if (!res.ok) throw new Error(`HTTP ${res.status}`)
-  if (data.success === 'false' || data.success === false) {
-    throw new Error(data.message || 'submit rejected')
-  }
+  if (String(data.success) !== 'true') throw new Error(data.message || '')
 }
 
 function buildMailto(name: string, email: string, subject: string, message: string) {
@@ -114,7 +125,7 @@ function buildMailto(name: string, email: string, subject: string, message: stri
 export function Contact() {
   const { t, b } = useI18n()
   const { openCv } = useOverlay()
-  const [copied, setCopied] = useState(false)
+  const [copied, setCopied] = useState<string | null>(null)
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [subject, setSubject] = useState('')
@@ -122,14 +133,15 @@ export function Contact() {
   const [honeypot, setHoneypot] = useState('')
   const [status, setStatus] = useState<Status>('idle')
   const [errDetail, setErrDetail] = useState('')
+  const [slow, setSlow] = useState(false)
 
-  const copyEmail = async () => {
+  const copy = async (text: string) => {
     try {
-      await navigator.clipboard.writeText(profile.email)
-      setCopied(true)
-      window.setTimeout(() => setCopied(false), 1600)
+      await navigator.clipboard.writeText(text)
+      setCopied(text)
+      window.setTimeout(() => setCopied(null), 1600)
     } catch {
-      setCopied(false)
+      setCopied(null)
     }
   }
 
@@ -156,17 +168,22 @@ export function Contact() {
 
     setStatus('sending')
     setErrDetail('')
+    const slowTimer = window.setTimeout(() => setSlow(true), SLOW_AFTER_MS)
     try {
-      await sendViaFormSubmit(payload)
+      await sendMessage(payload)
       setStatus('ok')
       setName('')
       setEmail('')
       setSubject('')
       setMessage('')
     } catch (e) {
-      const msg = e instanceof Error ? e.message : ''
+      // Network and timeout errors come in browser wording that helps nobody; the message above them is enough.
+      const msg = e instanceof Error && !(e instanceof TypeError) ? e.message : ''
       setErrDetail(msg && !/^HTTP \d+$/.test(msg) ? msg : '')
       setStatus('err')
+    } finally {
+      window.clearTimeout(slowTimer)
+      setSlow(false)
     }
   }
 
@@ -190,7 +207,7 @@ export function Contact() {
             {localizedItems.map((item) => (
               <div
                 key={item.labelKey}
-                className="contact-item flex items-start gap-3 border-b border-line p-4 last:border-b-0 sm:odd:border-e"
+                className="contact-item flex items-start gap-3 border-b border-line p-4 sm:first:col-span-2 sm:even:border-e"
               >
                 <span className="mt-0.5 text-green">
                   <Icon name={item.icon} />
@@ -208,6 +225,15 @@ export function Contact() {
                     >
                       {item.value}
                     </a>
+                  ) : item.copy ? (
+                    <button
+                      type="button"
+                      className="contact-copy block truncate font-mono text-sm text-ink hover:text-green"
+                      aria-label={`${t('contact_copy')} ${t(item.labelKey)}: ${item.value}`}
+                      onClick={() => copy(item.value)}
+                    >
+                      {copied === item.value ? t('contact_copied') : `${item.value} ⧉`}
+                    </button>
                   ) : (
                     <span className="block font-mono text-sm text-ink">{item.value}</span>
                   )}
@@ -219,8 +245,8 @@ export function Contact() {
             <button type="button" className="btn btn-primary" onClick={openCv}>
               <DownloadIcon size={15} /> {t('cv_view')}
             </button>
-            <button type="button" className="btn" onClick={copyEmail}>
-              {copied ? t('contact_copied') : `⧉ ${t('contact_copy_email')}`}
+            <button type="button" className="btn" onClick={() => copy(profile.email)}>
+              {copied === profile.email ? t('contact_copied') : `⧉ ${t('contact_copy_email')}`}
             </button>
           </div>
         </div>
@@ -317,6 +343,11 @@ export function Contact() {
 
             <p className="form-hint">{t('contact_form_alt')}</p>
 
+            {status === 'sending' && slow && (
+              <p className="form-status" role="status">
+                {t('contact_form_slow')}
+              </p>
+            )}
             {status === 'ok' && (
               <p className="form-status ok" role="status">
                 ✓ {t('contact_form_ok')}

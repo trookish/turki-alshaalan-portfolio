@@ -22,10 +22,10 @@ export function Skills() {
         </div>
       </div>
 
-      <div className="grid gap-4">
+      <div className="grid gap-4 md:grid-cols-2">
         {skillCategories.map((cat) => (
-          <div key={cat.name.en} className="skill-row window flex flex-col gap-3 p-4 md:flex-row md:items-start">
-            <div className="md:w-56 shrink-0">
+          <div key={cat.name.en} className="skill-row window flex flex-col gap-3 items-center p-5 text-center">
+            <div className="shrink-0">
               <span
                 className={`font-mono text-sm font-bold ${
                   cat.discipline === 'ai' ? 'text-ai' : cat.discipline === 'game' ? 'text-game' : 'text-green'
@@ -39,7 +39,7 @@ export function Skills() {
                   : t(`filter_${cat.discipline}` as 'filter_swe' | 'filter_ai' | 'filter_game')}
               </div>
             </div>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap justify-center gap-2">
               {cat.items.map((item) => (
                 <span
                   key={item.en}

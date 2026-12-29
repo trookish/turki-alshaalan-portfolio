@@ -419,6 +419,12 @@ export class HUD {
             <div class="hud-center"></div>
             <div class="hud-flash"></div>
             <div class="hud-numbers"></div>
+            <div class="cine" aria-live="polite">
+                <div class="cine-bar cine-top"></div>
+                <div class="cine-bar cine-bottom"><p class="cine-line"></p><span class="cine-skip"></span></div>
+                <div class="cine-title"><span class="cine-name"></span><span class="cine-epithet"></span></div>
+            </div>
+            <div class="hud-fade"></div>
         `;
         container.appendChild(root);
         this.root = root;
@@ -442,6 +448,10 @@ export class HUD {
         this.center = root.querySelector('.hud-center');
         this.flashEl = root.querySelector('.hud-flash');
         this.numbers = root.querySelector('.hud-numbers');
+        this.cineLine = root.querySelector('.cine-line');
+        this.cineSkip = root.querySelector('.cine-skip');
+        this.cineTitle = root.querySelector('.cine-title');
+        this.fadeEl = root.querySelector('.hud-fade');
         this._last = { hp: -1, st: -1, boss: -1, estus: -1, poise: -1, phase: 0 };
         this._numPool = [];
         this._flashTimer = null;
@@ -532,6 +542,33 @@ export class HUD {
         if (text && duration > 0) {
             this._tellTimer = setTimeout(() => { this.tellEl.textContent = ''; }, duration);
         }
+    }
+
+    /** Letterbox on or off; the fight HUD hides while it is on. */
+    setCinematic(on, skipText = '') {
+        this.root.classList.toggle('cinematic', on);
+        this.cineSkip.textContent = on ? skipText : '';
+        if (!on) { this.setLine(''); this.setTitle('', ''); }
+    }
+
+    setLine(text) {
+        if (text) this.cineLine.textContent = text;
+        this.cineLine.classList.toggle('on', Boolean(text));
+    }
+
+    setTitle(name, epithet) {
+        if (name) {
+            this.cineTitle.querySelector('.cine-name').textContent = name;
+            this.cineTitle.querySelector('.cine-epithet').textContent = epithet;
+        }
+        this.cineTitle.classList.toggle('on', Boolean(name));
+    }
+
+    /** Cuts to black and opens again. */
+    fadeIn() {
+        this.fadeEl.classList.remove('open');
+        void this.fadeEl.offsetWidth;
+        this.fadeEl.classList.add('open');
     }
 
     /** World-anchored lock-on marker in canvas pixels. */

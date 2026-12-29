@@ -82,6 +82,7 @@ export function NavBar({ onOpenPalette, onPlayGame }: NavBarProps) {
             <a
               key={s.id}
               href={`#${s.id}`}
+              data-guide={s.id === 'projects' ? 'projects' : undefined}
               className={`nav-tab ${active === s.id ? 'active' : ''}`}
               onClick={(e) => {
                 e.preventDefault()
@@ -93,6 +94,17 @@ export function NavBar({ onOpenPalette, onPlayGame }: NavBarProps) {
           ))}
 
           <div className="nav-extras">
+            <button
+              type="button"
+              className="nav-extra"
+              data-guide="play"
+              onClick={() => {
+                setMenuOpen(false)
+                onPlayGame()
+              }}
+            >
+              <PlayIcon /> {t('nav_play_label')}
+            </button>
             <button
               type="button"
               className="nav-extra"
@@ -143,16 +155,6 @@ export function NavBar({ onOpenPalette, onPlayGame }: NavBarProps) {
             >
               <GlobeIcon /> {t('nav_lang_tip')}
             </button>
-            <button
-              type="button"
-              className="nav-extra"
-              onClick={() => {
-                setMenuOpen(false)
-                onPlayGame()
-              }}
-            >
-              <PlayIcon /> {t('nav_play_label')}
-            </button>
             <a
               href={profile.linkedin}
               target="_blank"
@@ -169,7 +171,8 @@ export function NavBar({ onOpenPalette, onPlayGame }: NavBarProps) {
           <button
             type="button"
             className="icon-btn nav-secondary"
-            title={t('nav_cv_tip')}
+            aria-label={t('nav_cv_tip')}
+            data-tip={t('nav_cv_tip')}
             onClick={openCv}
           >
             <DownloadIcon />
@@ -178,7 +181,8 @@ export function NavBar({ onOpenPalette, onPlayGame }: NavBarProps) {
           <button
             type="button"
             className="icon-btn nav-secondary"
-            title={t('nav_pdf_tip')}
+            aria-label={t('nav_pdf_tip')}
+            data-tip={t('nav_pdf_tip')}
             onClick={() => print.open()}
           >
             <PrintIcon />
@@ -187,7 +191,8 @@ export function NavBar({ onOpenPalette, onPlayGame }: NavBarProps) {
           <button
             type="button"
             className="icon-btn nav-secondary"
-            title={t('nav_theme_tip')}
+            aria-label={t('nav_theme_tip')}
+            data-tip={t('nav_theme_tip')}
             onClick={toggleTheme}
           >
             <ThemeIcon />
@@ -196,7 +201,8 @@ export function NavBar({ onOpenPalette, onPlayGame }: NavBarProps) {
           <button
             type="button"
             className="icon-btn nav-secondary"
-            title={t('nav_lang_tip')}
+            aria-label={t('nav_lang_tip')}
+            data-tip={t('nav_lang_tip')}
             onClick={toggle}
           >
             <GlobeIcon />
@@ -205,7 +211,9 @@ export function NavBar({ onOpenPalette, onPlayGame }: NavBarProps) {
           <button
             type="button"
             className="icon-btn play-btn nav-secondary"
-            title={t('nav_play')}
+            data-guide="play"
+            aria-label={t('nav_play_label')}
+            data-tip={t('nav_play_label')}
             onClick={onPlayGame}
           >
             <PlayIcon size={18} />
@@ -214,7 +222,8 @@ export function NavBar({ onOpenPalette, onPlayGame }: NavBarProps) {
           <button
             type="button"
             className="icon-btn nav-secondary"
-            title={t('nav_palette_tip')}
+            aria-label={t('nav_palette_tip')}
+            data-tip={t('nav_palette_tip')}
             onClick={() => {
               setMenuOpen(false)
               onOpenPalette()

@@ -1,12 +1,19 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useI18n } from '../i18n/LanguageContext'
 import { useOverlay } from '../ui/OverlayContext'
 import { useReveal } from '../hooks/usePage'
+import { experience } from '../data/experience'
 import { projects } from '../data/projects'
 import type { Discipline, Project } from '../data/types'
 import type { MessageKey } from '../i18n/messages'
 
-type Filter = 'all' | Discipline
+type Filter = 'all' | 'ent' | Discipline
+
+// Built during the Enterprise Applications placement, so the job entry is the source of truth.
+const enterpriseIds = new Set(experience.flatMap((job) => job.projects ?? []))
+
+const matches = (p: Project, filter: Filter) =>
+  filter === 'all' || (filter === 'ent' ? enterpriseIds.has(p.id) : p.disciplines.includes(filter))
 
 const GROUP_ORDER: Discipline[] = ['swe', 'ai', 'game']
 
@@ -131,11 +138,11 @@ function ProjectCard({ project }: { project: Project }) {
 }
 
 export function Projects() {
-  const { t } = useI18n()
+  const { t, lang } = useI18n()
   const [filter, setFilter] = useState<Filter>('all')
 
   const groups = useMemo(() => {
-    const visible = filter === 'all' ? projects : projects.filter((p) => p.disciplines.includes(filter))
+    const visible = projects.filter((p) => matches(p, filter))
     return GROUP_ORDER.map((discipline) => ({
       discipline,
       items: visible.filter((p) => p.disciplines[0] === discipline),
@@ -144,11 +151,18 @@ export function Projects() {
 
   useReveal([filter])
 
+  // The icons at the top of the page open this section on their own kind of work.
+  useEffect(() => {
+    const onShow = (e: Event) => setFilter((e as CustomEvent<Discipline>).detail)
+    window.addEventListener('show-projects', onShow)
+    return () => window.removeEventListener('show-projects', onShow)
+  }, [])
+
   const chip = (id: Filter, label: string) => (
     <button
       key={id}
       type="button"
-      className={`filter-chip ${filter === id ? `active${id === 'ai' ? '-ai' : id === 'game' ? '-game' : ''}` : ''}`}
+      className={`filter-chip ${filter === id ? `active${id === 'ai' || id === 'game' || id === 'ent' ? `-${id}` : ''}` : ''}`}
       onClick={() => setFilter(id)}
     >
       {label}
@@ -162,13 +176,14 @@ export function Projects() {
       <div className="mx-auto w-full max-w-[1280px] px-4 sm:px-6 py-14 md:py-20">
         <div className="section-head">
           <span className="section-num">02</span>
-          <h2 className="section-title">{t('projects_title')}</h2>
+          <h2 key={lang} className="section-title">{t('projects_title')}</h2>
         </div>
         <p className="section-subtitle">{t('projects_subtitle')}</p>
 
-        <div className="mb-6 flex flex-wrap gap-2">
+        <div className="mb-6 flex flex-wrap justify-center gap-2">
           {chip('all', t('filter_all'))}
           {chip('swe', t('filter_swe'))}
+          {chip('ent', t('filter_ent'))}
           {chip('ai', t('filter_ai'))}
           {chip('game', t('filter_game'))}
         </div>
@@ -184,7 +199,7 @@ export function Projects() {
                   {t(groupTitleKey[group.discipline])}
                   <span className="group-count">{group.items.length}</span>
                 </h3>
-                <div className="projects-grid grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+                <div className="projects-grid">
                   {group.items.map((p) => (
                     <ProjectCard key={p.id} project={p} />
                   ))}

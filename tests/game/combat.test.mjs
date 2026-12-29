@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import {
-    Player, Boss, PLAYER_ATTACKS, DIFFICULTIES, DIFFICULTY_ORDER,
+    Player, Boss, PLAYER_ATTACKS, DIFFICULTIES, DIFFICULTY_ORDER, COMBAT_TUNING,
 } from '../../src/features/game/modules/combat.js';
 
 const STEP = 1 / 60;
@@ -116,7 +116,7 @@ test('constructors default to medium and reset() applies the current difficulty'
     assert.equal(player.maxHp, DIFFICULTIES.medium.playerHp);
     assert.equal(player.estusMax, 3);
     const boss = new Boss(makeRig());
-    assert.equal(boss.maxHp, 850);
+    assert.equal(boss.maxHp, DIFFICULTIES.medium.bossHp);
     assert.equal(boss.maxPoise, DIFFICULTIES.medium.poiseMax);
     // setDifficulty stores it; reset() applies the table
     player.setDifficulty('hard');
@@ -125,7 +125,7 @@ test('constructors default to medium and reset() applies the current difficulty'
     assert.equal(player.estusMax, 2);
     boss.setDifficulty('easy');
     boss.reset();
-    assert.equal(boss.maxHp, 700);
+    assert.equal(boss.maxHp, DIFFICULTIES.easy.bossHp);
     assert.equal(boss.maxPoise, 75);
     assert.equal(boss.phase, 1);
     // Unknown names fall back to medium, never crash
@@ -471,7 +471,7 @@ test('combo strings chain, branch and end on a breather window', () => {
         }
         assert.ok(seen.includes('slashR'), `string chained: ${seen.join(' -> ')}`);
         assert.equal(boss.string, null, 'string closed');
-        assert.ok(boss.breatherTimer >= 0.62 - 1e-9, `breather ${boss.breatherTimer}`);
+        assert.ok(boss.breatherTimer >= 0.62 * DIFFICULTIES.medium.breather - 1e-9, `breather ${boss.breatherTimer}`);
     });
     // branchBackoff: a player running away pulls a thrust instead of the overhead
     const w2 = world('medium');
@@ -602,6 +602,7 @@ test('the leaping slam arcs onto the player without ever teleporting', () => {
     assert.equal(boss.currentAttack.hold, 0);
     assert.equal(boss.currentAttack.type, 4);
     assert.equal(boss.currentAttack.leap, true);
+    player.hp = player.maxHp = 9999;          // outlive the follow-ups; only the slam matters here
     let maxStep = 0;
     let maxY = 0;
     const prev = boss.pos.clone();
@@ -620,7 +621,7 @@ test('the leaping slam arcs onto the player without ever teleporting', () => {
     assert.ok(Math.hypot(player.pos.x - boss.pos.x, player.pos.z - boss.pos.z) <= 3.5, 'lands within range');
     assert.ok(hasEvent(w.events, 'bossEvent', 'land'));
     assert.ok(hasEvent(w.events, 'playerHit'), 'the slam connects');
-    assert.equal(player.state, 'knockdown', 'slams knock the player down');
+    assert.ok(hasEvent(w.events, 'playerEvent', 'knockdown'), 'slams knock the player down');
 });
 
 test('the boss stands down against a dead or victorious player', () => {
@@ -647,7 +648,7 @@ test('the boss stands down against a dead or victorious player', () => {
 test('phase transitions roar behind a deferred, single banner', () => {
     const w = world();
     const { boss, player } = w;
-    boss.hp = 700;
+    boss.hp = boss.maxHp * 0.8;
     boss.receiveHit(hit(10), player, w.ctx);
     advanceBoss(w, 0.1);
     assert.equal(boss.phase, 1, 'above 65% nothing happens');
@@ -731,7 +732,7 @@ test('no windup ever drops below the readable floor in any phase or difficulty',
 });
 
 test('difficulty scales boss damage on top of the phase bonus', () => {
-    for (const [difficulty, expected] of [['easy', 7], ['medium', 10], ['hard', 14]]) {
+    for (const [difficulty, expected] of [['easy', 10], ['medium', 17], ['hard', 23]]) {
         const w = world(difficulty);
         w.boss.startAttack('jab', w.ctx);
         assert.equal(w.boss.currentAttack.damage, expected, difficulty);
@@ -972,4 +973,90 @@ test('pose types cover the whole moveset contract', () => {
         p.pose(STEP);
         assert.equal(p.rig.lastPose.state, state);
     }
+});
+
+// =====================================================================
+// Ranged hazards and pressure
+// =====================================================================
+test('a cinder wave crosses the arena, hits once and can be rolled through', () => {
+    const throwWave = (dodge) => {
+        const w = world('hard');
+        const { boss, player } = w;
+        boss.pos.set(0, 0, 0);
+        boss.heading = 0;
+        player.pos.set(0, 0, 8);
+        player.heading = Math.PI;
+        boss.phase = 2;
+        inRandom(1, () => {
+            boss.startAttack('cinderWave', w.ctx);
+            boss.string = null;
+            let thrown = false;
+            for (let i = 0; i < 60 * 1.6; i++) {
+                boss.thinkTimer = 9;
+                w.boss.update(STEP, player, w.ctx);
+                const wave = boss.hazards.find((h) => h.kind === 'wave');
+                thrown ||= Boolean(wave);
+                if (dodge && wave && player.state === 'idle' && Math.hypot(wave.x - player.pos.x, wave.z - player.pos.z) < 2.2) {
+                    player.tryRoll(new THREE.Vector3(1, 0, 0), true);
+                }
+                player.update(STEP, w.input, boss, w.ctx);
+            }
+            assert.ok(thrown, 'the slash releases a wave');
+        });
+        return w;
+    };
+    const hitRun = throwWave(false);
+    const hits = hitRun.events.filter((e) => e[0] === 'playerHit' && e[2].hazard);
+    assert.equal(hits.length, 1, 'one wave, one hit');
+    assert.ok(hitRun.player.hp < hitRun.player.maxHp);
+    assert.equal(hitRun.boss.hazards.length, 0, 'waves expire');
+    const rolled = throwWave(true);
+    assert.equal(rolled.player.hp, rolled.player.maxHp, 'roll i-frames beat the wave');
+});
+
+test('phase three fans the wave and never throws hazards in phase one', () => {
+    const w = world('hard');
+    w.boss.phase = 3;
+    inRandom(1, () => { w.boss.startAttack('cinderReturn', w.ctx); advanceBoss(w, 0.45); });
+    assert.equal(w.boss.hazards.filter((h) => h.kind === 'wave').length, 3);
+    const early = world('hard');
+    for (let i = 0; i < 400; i++) {
+        early.boss.state = 'idle';
+        early.player.pos.set(0, 0, 2 + (i % 11));
+        early.boss.pos.set(0, 0, 0);
+        early.boss.heading = 0;
+        early.boss.decide(early.player, early.ctx);
+        assert.ok(!['cinderWave', 'cinderReturn', 'emberRain'].includes(early.boss.attackName), 'phase one stays a sword duel');
+    }
+});
+
+test('ember rain marks where the player is heading and always gives time to leave', () => {
+    const w = world('hard');
+    const { boss, player } = w;
+    boss.pos.set(0, 0, 0);
+    player.pos.set(0, 0, 6);
+    boss.phase = 3;
+    let marked = null;
+    w.ctx.onBossEvent = (kind) => {
+        if (kind === 'eruptionMark' && marked === null) { marked = boss.clock; player.pos.set(6, 0, -6); }
+        if (kind === 'eruption' && marked) { assert.ok(boss.clock - marked >= COMBAT_TUNING.ERUPTION_FUSE - 2 * STEP); marked = 0; }
+    };
+    inRandom(1, () => {
+        boss.startAttack('emberRain', w.ctx);
+        for (let i = 0; i < 60 * 2.1; i++) { boss.thinkTimer = 9; boss.update(STEP, player, w.ctx); }
+    });
+    assert.equal(marked, 0, 'an eruption followed its mark');
+    boss.dead = true;
+    boss.update(STEP, player, w.ctx);
+    assert.equal(boss.hazards.length, 0, 'the fire dies with him');
+});
+
+test('emptying the stamina bar costs a longer breath', () => {
+    const w = world();
+    w.player.stamina = 10;
+    w.player.spendStamina(18);
+    advancePlayer(w, 1.0);
+    assert.equal(w.player.stamina, 0, 'still panting after a second');
+    advancePlayer(w, 0.6);
+    assert.ok(w.player.stamina > 0);
 });

@@ -225,6 +225,8 @@
 }
 
 .tag-swe { color: var(--c-green); border-color: color-mix(in srgb, var(--c-green) 45%, transparent); }
+.tag-qa { color: var(--c-qa); border-color: color-mix(in srgb, var(--c-qa) 45%, transparent); }
+.tag-ent { color: var(--c-ent); border-color: color-mix(in srgb, var(--c-ent) 45%, transparent); }
 .tag-ai { color: var(--c-ai); border-color: color-mix(in srgb, var(--c-ai) 45%, transparent); }
 .tag-game { color: var(--c-game); border-color: color-mix(in srgb, var(--c-game) 45%, transparent); }
 
@@ -526,6 +528,8 @@
 }
 
 .legend-swe::before { background: var(--c-green); }
+.legend-qa::before { background: var(--c-qa); }
+.legend-ent::before { background: var(--c-ent); }
 .legend-ai::before { background: var(--c-ai); }
 .legend-game::before { background: var(--c-game); }
 
@@ -540,21 +544,6 @@
 }
 
 .hero-name .accent { color: var(--c-green); }
-
-.hero-role {
-  font-family: var(--font-mono);
-  font-size: clamp(0.95rem, 2.2vw, 1.2rem);
-  color: var(--c-ink-2);
-  margin-top: 0.9rem;
-}
-
-/* Keep each role whole and only wrap between roles */
-.hero-role .role-group { white-space: nowrap; }
-
-.hero-role .sep { color: var(--c-line-2); margin-inline: 0.45rem; }
-.hero-role .r-swe { color: var(--c-green); }
-.hero-role .r-ai { color: var(--c-ai); }
-.hero-role .r-game { color: var(--c-game); }
 
 .hero {
   min-height: min(100vh, 900px);
@@ -1030,6 +1019,11 @@
   border-color: var(--c-green);
   color: var(--c-green);
   background: color-mix(in srgb, var(--c-green) 10%, transparent);
+}
+
+.filter-chip.active-ent {
+  border-color: var(--c-ent);
+  color: var(--c-ent);
 }
 
 .filter-chip.active-ai {
@@ -2006,7 +2000,7 @@ html[dir='rtl'] .hud-bar-fill {
   .scroll-hint { inset-block-end: calc(var(--status-h) + 0.9rem); }
 
   /* Comfortable touch rows for contact links */
-  .contact-item a { padding-block: 0.6rem; }
+  .contact-item :is(a, .contact-copy) { padding-block: 0.6rem; }
   .ss-nav.ss-zoom { min-height: 40px; }
 
   .game-container { inset: 0; border: 0; }
@@ -2076,8 +2070,8 @@ html[dir='rtl'] .hud-bar-fill {
 }
 
 /* ---------- Reduced motion ---------- */
-@media (prefers-reduced-motion: reduce) {
-  html { scroll-behavior: auto; }
+html[data-motion='reduce'] {
+  scroll-behavior: auto;
 
   .reveal { opacity: 1; transform: none; transition: none; }
 

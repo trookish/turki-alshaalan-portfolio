@@ -11,7 +11,8 @@
  * data-driven combo strings with branches, roll catching that times a swing to
  * land just after the roll's i-frames, tracking that freezes at 75 % of the
  * windup, turn punishes, spacing stalking, a leaping slam with a radial AoE, and
- * three phases (roar transition, flaming blade, unblockable ashen nova).
+ * three phases (roar transition, flaming blade, unblockable ashen nova). From phase two the
+ * blade throws cinder waves; in phase three the floor erupts under wherever you are heading.
  *
  * Difficulties: easy | medium | hard (see DIFFICULTIES).
  */
@@ -102,6 +103,15 @@ export const COMBAT_TUNING = Object.freeze({
     STANCE_BREAK_PARRY: 2.5,
     CHAIN_RECOVER: 0.35,
     LEAP_HEIGHT: 1.7,
+    // Running dry leaves you panting: stamina takes longer to come back.
+    EXHAUSTED_DELAY: 1.3,
+    // Cinder wave / ember eruption hazards
+    WAVE_SPEED: 11.5,
+    WAVE_LIFE: 1.5,
+    WAVE_HALF_WIDTH: 0.95,
+    ERUPTION_FUSE: 0.85,
+    ERUPTION_RADIUS: 1.45,
+    ERUPTION_GAP: 0.36,
 });
 
 /**
@@ -116,12 +126,12 @@ export const COMBAT_TUNING = Object.freeze({
 export const DIFFICULTIES = Object.freeze({
     easy: Object.freeze({
         name: 'easy',
-        bossHp: 700,
-        bossDamage: 0.55,
+        bossHp: 800,
+        bossDamage: 0.8,
         windupMult: 1.25,
-        delayChance: 0.08,
+        delayChance: 0.12,
         maxDelay: 0.25,
-        reactChance: 0.35,
+        reactChance: 0.4,
         reactionDelay: 0.35,
         rollCatch: 0.0,
         thinkMult: 1.45,
@@ -139,18 +149,18 @@ export const DIFFICULTIES = Object.freeze({
     }),
     medium: Object.freeze({
         name: 'medium',
-        bossHp: 850,
-        bossDamage: 0.8,
-        windupMult: 1.08,
-        delayChance: 0.2,
+        bossHp: 1150,
+        bossDamage: 1.3,
+        windupMult: 1.04,
+        delayChance: 0.32,
         maxDelay: 0.45,
-        reactChance: 0.6,
+        reactChance: 0.75,
         reactionDelay: 0.18,
-        rollCatch: 0.35,
-        thinkMult: 1.1,
-        comboExtend: 0.3,
-        breather: 1.0,
-        aggression: 1.0,
+        rollCatch: 0.45,
+        thinkMult: 0.95,
+        comboExtend: 0.42,
+        breather: 0.85,
+        aggression: 1.15,
         playerHp: 100,
         flasks: 3,
         healAmount: 45,
@@ -162,18 +172,18 @@ export const DIFFICULTIES = Object.freeze({
     }),
     hard: Object.freeze({
         name: 'hard',
-        bossHp: 1000,
-        bossDamage: 1.05,
+        bossHp: 1450,
+        bossDamage: 1.75,
         windupMult: 1.0,
-        delayChance: 0.38,
+        delayChance: 0.5,
         maxDelay: 0.7,
-        reactChance: 0.9,
+        reactChance: 0.95,
         reactionDelay: 0.08,
-        rollCatch: 0.65,
-        thinkMult: 0.85,
-        comboExtend: 0.55,
-        breather: 0.65,
-        aggression: 1.3,
+        rollCatch: 0.75,
+        thinkMult: 0.75,
+        comboExtend: 0.65,
+        breather: 0.5,
+        aggression: 1.45,
         playerHp: 90,
         flasks: 2,
         healAmount: 35,
@@ -272,6 +282,7 @@ export class Player {
         this.boss = null;
         this.ctx = null;
         this.rig.root.visible = true;
+        this.rig.root.rotation.y = this.heading;
     }
 
     get dead() { return this.state === 'dead'; }
@@ -287,7 +298,7 @@ export class Player {
 
     spendStamina(n) {
         this.stamina = Math.max(0, this.stamina - n);
-        this.staminaDelay = 0.8;
+        this.staminaDelay = this.stamina > 0 ? 0.8 : COMBAT_TUNING.EXHAUSTED_DELAY;
     }
 
     // ------------------------------------------------------------------
@@ -926,6 +937,9 @@ const BOSS_ATTACKS = Object.freeze({
     jumpSlam:      Object.freeze({ type: 4, windup: 0.5, active: 0.55, recover: 0.7, range: 3.2, arc: 6.3, damage: 30, cd: 4.5, minPhase: 2, aoe: true, radius: 3.0, parryable: false, delayed: true, knockdown: true, leap: true }),
     quakeSlam:     Object.freeze({ type: 2, windup: 0.95, active: 0.18, recover: 0.85, range: 3.2, arc: 2.8, damage: 40, cd: 7, guardPressure: 3.2, parryable: false, unblockable: true, aoe: true, radius: 3.0, minPhase: 2, minWindup: 0.85, knockdown: true, impactDelay: 0.05 }),
     ashenNova:     Object.freeze({ type: 2, windup: 1.2, active: 0.2, recover: 0.7, range: 4.2, arc: 6.3, damage: 34, cd: 9, parryable: false, unblockable: true, aoe: true, radius: 4.2, minPhase: 3, minWindup: 1.2, knockdown: true, nova: true }),
+    cinderWave:    Object.freeze({ type: 0, windup: 0.62, active: 0.16, recover: 0.7, range: 2.8, arc: 2.0, damage: 19, cd: 3.4, minPhase: 2, wave: true, delayed: true }),
+    cinderReturn:  Object.freeze({ type: 1, windup: 0.36, active: 0.15, recover: 0.75, range: 2.8, arc: 2.0, damage: 19, cd: 3.4, minPhase: 2, wave: true }),
+    emberRain:     Object.freeze({ type: 7, windup: 0.95, active: 0.18, recover: 0.95, range: 2.6, arc: 2.0, damage: 27, cd: 8, minPhase: 3, minWindup: 0.8, eruptions: 5, parryable: false, knockdown: true }),
     // -- far range --
     dashThrust:    Object.freeze({ type: 3, windup: 0.5, active: 0.26, recover: 0.6, range: 2.8, arc: 1.3, damage: 22, cd: 2.8, dash: 11 }),
     runningSlash:  Object.freeze({ type: 0, windup: 0.55, active: 0.2, recover: 0.7, range: 3.0, arc: 2.0, damage: 20, cd: 3.2, dash: 13 }),
@@ -937,7 +951,7 @@ const BAND_MID = 5.5;
 const BAND_FAR = 9.0;
 /** Committed-attack movement bounds (units per frame at a 60Hz step). */
 const MAX_ATTACK_TRAVEL_PER_STEP = 0.55;
-const ATTACK_STOP_DIST = 1.2;
+const ATTACK_STOP_DIST = 1.3;
 
 /** Per-phase pacing multipliers (phase 2/3 read and recover faster). */
 const PHASE_MULT = Object.freeze({
@@ -992,6 +1006,11 @@ const BOSS_STRINGS = Object.freeze({
     runningChain:       Object.freeze({ id: 'runningChain', band: 'far', weight: 2.6, steps: Object.freeze(['runningSlash', 'slashR']) }),
     spinRush:           Object.freeze({ id: 'spinRush', band: 'far', weight: 1.2, minPhase: 2, steps: Object.freeze(['spinSlash']) }),
     chargeRush:         Object.freeze({ id: 'chargeRush', band: 'vfar', weight: 3.0, steps: Object.freeze(['charge']) }),
+    cinderChain:        Object.freeze({ id: 'cinderChain', band: 'far', weight: 3.2, minPhase: 2, steps: Object.freeze(['cinderWave', 'cinderReturn']) }),
+    cinderCharge:       Object.freeze({ id: 'cinderCharge', band: 'vfar', weight: 2.6, minPhase: 2, steps: Object.freeze(['cinderWave', 'cinderReturn']) }),
+    cinderMix:          Object.freeze({ id: 'cinderMix', band: 'mid', weight: 1.5, minPhase: 2, steps: Object.freeze(['cinderWave', 'lungeThrust']) }),
+    emberFall:          Object.freeze({ id: 'emberFall', band: 'mid', weight: 1.8, minPhase: 3, steps: Object.freeze(['emberRain']) }),
+    emberFallFar:       Object.freeze({ id: 'emberFallFar', band: 'far', weight: 2.4, minPhase: 3, steps: Object.freeze(['emberRain']) }),
     backhandPunish:     Object.freeze({ id: 'backhandPunish', band: 'any', weight: 2.0, steps: Object.freeze(['backhandSlash']) }),
     spinPunish:         Object.freeze({ id: 'spinPunish', band: 'any', weight: 1.6, minPhase: 2, steps: Object.freeze(['spinSlash']) }),
 });
@@ -1056,6 +1075,9 @@ export class Boss {
         this.rollCatchSeen = false;
         this.lastRollCatch = null;
         this.evadeDir = { x: 0, z: 0 };
+        /** Live cinder waves and pending eruptions; the renderer draws straight from this list. */
+        this.hazards = [];
+        this.hazardId = 0;
         this.cooldowns = {};
         for (const k in BOSS_ATTACKS) this.cooldowns[k] = 0;
         this.rage = false;
@@ -1065,6 +1087,7 @@ export class Boss {
         this._player = null;
         this._dist = 99;
         this.rig.root.visible = true;
+        this.rig.root.rotation.y = this.heading;
     }
 
     /** Phase + difficulty pacing. */
@@ -1476,6 +1499,7 @@ export class Boss {
         if (this.state !== 'stanceBreak') this.vulnerable = false;
 
         if (this.dead) {
+            this.hazards.length = 0;
             this.vel.set(0, 0, 0);
             this.rig.pose('dead', this.stateTime, dt, { progress: clamp01(this.stateTime / 1.2) });
             this.rig.root.rotation.y = this.heading;
@@ -1495,6 +1519,7 @@ export class Boss {
             this.state = 'idle';
             this.stateTime = 0;
         }
+        this.updateHazards(dt, player, ctx);
         if (!playerGone) this.perceive(dt, player, ctx);
 
         if (this.pendingPhase > this.phase && !['attack', 'stanceBreak', 'roar'].includes(this.state)) {
@@ -1626,6 +1651,7 @@ export class Boss {
                     }
                     this.vel.set(0, 0, 0);
                 } else if (t < swingEnd) {
+                    this.releaseHazards(atk, ctx);
                     if (atk.leap) {
                         // Leaping slam: travel to the captured target over the active
                         // window on a parabolic arc, capped per step (never a teleport)
@@ -1714,7 +1740,7 @@ export class Boss {
             const px = this.pos.x - player.pos.x;
             const pz = this.pos.z - player.pos.z;
             const d = Math.hypot(px, pz);
-            const minD = 1.05;
+            const minD = 1.2;
             if (d < minD && d > 0.001) {
                 const push = (minD - d) / 2;
                 this.pos.x += (px / d) * push;
@@ -1730,6 +1756,74 @@ export class Boss {
     }
 
     /** Radial AoE impact: 'land' (+ 'shockwave' for the nova), then the hit. */
+    /** Releases the ranged part of an attack once, on its first active frame. */
+    releaseHazards(atk, ctx) {
+        if (this.impactDone || !(atk.wave || atk.eruptions)) return;
+        this.impactDone = true;
+        const strike = { name: atk.name, damage: atk.damage, parryable: false, guardPressure: 1.15, hazard: true };
+        if (atk.wave) {
+            const spread = this.phase >= 3 ? [-0.38, 0, 0.38] : [0];
+            for (const turn of spread) {
+                const heading = this.heading + turn;
+                this.hazards.push({
+                    id: ++this.hazardId, kind: 'wave', heading, age: 0, hit: false, strike,
+                    x: this.pos.x + Math.sin(heading) * 1.3, z: this.pos.z + Math.cos(heading) * 1.3,
+                });
+            }
+            ctx?.onBossEvent?.('wave', { x: this.pos.x, z: this.pos.z });
+        }
+        for (let i = 0; i < (atk.eruptions || 0); i++) {
+            this.hazards.push({
+                id: ++this.hazardId, kind: 'eruption', age: 0, wait: i * COMBAT_TUNING.ERUPTION_GAP, placed: false, x: 0, z: 0,
+                strike: { ...strike, unblockable: true, knockdown: true },
+            });
+        }
+    }
+
+    /** Waves travel, eruptions mark the spot you are running to and then burst. */
+    updateHazards(dt, player, ctx) {
+        const alive = player && !player.dead && player.state !== 'victory';
+        for (const h of this.hazards) {
+            if (h.kind === 'wave') {
+                h.age += dt;
+                h.x += Math.sin(h.heading) * COMBAT_TUNING.WAVE_SPEED * dt;
+                h.z += Math.cos(h.heading) * COMBAT_TUNING.WAVE_SPEED * dt;
+                if (h.age >= COMBAT_TUNING.WAVE_LIFE || Math.hypot(h.x, h.z) > 14) h.done = true;
+                if (h.hit || !alive) continue;
+                const dx = player.pos.x - h.x;
+                const dz = player.pos.z - h.z;
+                const along = dx * Math.sin(h.heading) + dz * Math.cos(h.heading);
+                const across = dx * Math.cos(h.heading) - dz * Math.sin(h.heading);
+                if (Math.abs(along) < 0.42 && Math.abs(across) < COMBAT_TUNING.WAVE_HALF_WIDTH) {
+                    h.hit = true;
+                    const from = { pos: { x: h.x - Math.sin(h.heading) * 2, y: 0, z: h.z - Math.cos(h.heading) * 2 } };
+                    const res = player.receiveHit(h.strike, from, ctx);
+                    ctx?.onPlayerHit?.(res, h.strike, player, this);
+                    if (res !== 'dodged') h.done = true;
+                }
+                continue;
+            }
+            if (h.wait > 0) { h.wait -= dt; continue; }
+            if (!h.placed) {
+                if (!alive) { h.done = true; continue; }
+                h.placed = true;
+                h.x = player.pos.x + player.vel.x * 0.45;
+                h.z = player.pos.z + player.vel.z * 0.45;
+                clampToArena(h);
+                ctx?.onBossEvent?.('eruptionMark', { x: h.x, z: h.z });
+            }
+            h.age += dt;
+            if (h.age < COMBAT_TUNING.ERUPTION_FUSE) continue;
+            h.done = true;
+            ctx?.onBossEvent?.('eruption', { x: h.x, z: h.z, radius: COMBAT_TUNING.ERUPTION_RADIUS });
+            if (alive && Math.hypot(player.pos.x - h.x, player.pos.z - h.z) < COMBAT_TUNING.ERUPTION_RADIUS + 0.2) {
+                const res = player.receiveHit(h.strike, { pos: { x: h.x, y: 0, z: h.z } }, ctx);
+                ctx?.onPlayerHit?.(res, h.strike, player, this);
+            }
+        }
+        if (this.hazards.some((h) => h.done)) this.hazards = this.hazards.filter((h) => !h.done);
+    }
+
     impactAoe(atk, player, ctx) {
         if (this.impactDone) return;
         this.impactDone = true;
@@ -1785,8 +1879,11 @@ export class Boss {
         }
         // Blade emissive: cold steel in phase 1, ember-orange from phase 2 on
         const e = this.rig.blade.material.emissive;
-        if (this.phase >= 2) {
-            e.setRGB(0.45 + glow * 0.5, 0.14 + glow * 0.22, 0.05 + glow * 0.03);
+        if (this.phase === 1 && this.rig.runes) {
+            // Cold iron until he commits, so the glow itself is a tell.
+            e.setRGB(0.03 + glow * 0.34, 0.03 + glow * 0.07, 0.04);
+        } else if (this.phase >= 2) {
+            e.setRGB(0.36 + glow * 0.5, 0.09 + glow * 0.2, 0.02 + glow * 0.03);
         } else {
             e.setRGB(0.35 + glow * 0.55, 0.35 - glow * 0.28, 0.35 - glow * 0.32);
         }

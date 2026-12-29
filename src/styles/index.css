@@ -1,6 +1,7 @@
 @import 'tailwindcss';
 @import './tokens.css';
 @import './components.css';
+@import './modern.css';
 @import './print.css';
 
 @theme inline {
@@ -24,6 +25,7 @@
   --font-term: var(--font-term);
   --font-pixel: var(--font-pixel);
   --font-body: var(--font-body);
+  --font-display: var(--font-display);
 }
 
 /* Resets live in Tailwind's base layer. Unlayered rules would outrank every
@@ -42,11 +44,10 @@
     background: var(--c-bg);
     color: var(--c-ink);
     font-family: var(--font-body);
-    line-height: 1.7;
-    letter-spacing: 0.2px;
-    overflow-x: hidden;
+    line-height: 1.65;
+      overflow-x: hidden;
     -webkit-font-smoothing: antialiased;
-    transition: background-color 180ms steps(3), color 180ms steps(3);
+    transition: background-color 300ms ease, color 300ms ease;
   }
 
   #root {
@@ -77,10 +78,9 @@
 
 /* Arabic RTL typography */
 html[dir='rtl'] body {
-  font-family: 'Handjet', var(--font-body);
-  line-height: 2;
+  font-family: var(--font-body);
+  line-height: 1.85;
   letter-spacing: 0;
-  word-spacing: 1px;
 }
 
 html[dir='rtl'] .section-title,
@@ -100,8 +100,8 @@ html[dir='rtl'] .nav-extra,
 html[dir='rtl'] .contact-form input,
 html[dir='rtl'] .contact-form textarea,
 html[dir='rtl'] .contact-form label {
-  font-family: 'Handjet', var(--font-mono);
-  letter-spacing: 0.4px;
+  font-family: var(--font-body);
+  letter-spacing: 0;
 }
 
 html[dir='rtl'] .hero-name {

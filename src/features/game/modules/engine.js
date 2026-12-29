@@ -9,6 +9,8 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { hewnBox, stoneMaps } from './armor.js';
+import { fireMaterial } from './fire.js';
 
 export const ARENA_RADIUS = 14;
 
@@ -50,7 +52,7 @@ export function makeGlowTexture(size = 64, power = 2.2) {
 }
 
 /** Construct the environment without a canvas, DOM, or WebGL context. */
-export function buildArena(scene, { isMobile = false, reducedMotion = false } = {}) {
+export function buildArena(scene, { isMobile = false, reducedMotion = false, lite = false } = {}) {
     const group = new THREE.Group();
     group.name = 'ashen-cathedral';
     scene.add(group);
@@ -103,7 +105,19 @@ export function buildArena(scene, { isMobile = false, reducedMotion = false } = 
     };
     const ring = (name, inner, outer, material, y = 0.015) => mesh(name,
         new THREE.RingGeometry(inner, outer, isMobile ? 80 : 128).rotateX(-Math.PI / 2), material, 0, y);
-    const box = new THREE.BoxGeometry(1, 1, 1);
+    const box = isMobile ? new THREE.BoxGeometry(1, 1, 1) : hewnBox();
+    // Desktop paving is worn and damp, so it carries highlights from the moon and the fires.
+    const maps = isMobile ? null : stoneMaps();
+    // The floor fills half the screen: laptop graphics get the cheaper highlight model.
+    const damp = (color, bump) => new THREE.MeshPhongMaterial({
+        color, normalMap: maps.normal, specularMap: maps.rough, normalScale: new THREE.Vector2(bump, bump), specular: 0x2c3440, shininess: 26,
+    });
+    const paving = maps && lite ? damp(0xffffff, 0.55) : maps ? new THREE.MeshStandardMaterial({
+        color: 0xffffff, normalMap: maps.normal, roughnessMap: maps.rough, normalScale: new THREE.Vector2(0.55, 0.55), metalness: 0.05, envMapIntensity: 0.7,
+    }) : stone;
+    const sigilStone = maps && lite ? damp(0x49535f, 0.45) : maps ? new THREE.MeshStandardMaterial({
+        color: 0x49535f, normalMap: maps.normal, roughnessMap: maps.rough, normalScale: new THREE.Vector2(0.45, 0.45), metalness: 0.08, envMapIntensity: 0.8,
+    }) : darkStone;
 
     // Wedge-shaped flagstones leave real, dark radial grout lines between courses.
     const courses = [2.5, 4.5, 6.7, 9, 11.4, 13.7];
@@ -112,11 +126,11 @@ export function buildArena(scene, { isMobile = false, reducedMotion = false } = 
         const angle = Math.PI * 2 / count;
         const geometry = new THREE.RingGeometry(courses[course] + 0.025, courses[course + 1] - 0.025,
             3, 1, 0.003, angle - 0.006).rotateX(-Math.PI / 2);
-        batch(`radial-paving-${course}`, geometry, stone,
+        batch(`radial-paving-${course}`, geometry, paving,
             Array.from({ length: count }, (_, i) => ({ ry: i * angle + (course % 2) * angle / 2, y: 0.002 })),
             course % 2 ? 0x5f5d5a : 0x55524f).receiveShadow = true;
     }
-    mesh('sigil-stone', new THREE.CircleGeometry(2.48, 64).rotateX(-Math.PI / 2), darkStone, 0, 0.003).receiveShadow = true;
+    mesh('sigil-stone', new THREE.CircleGeometry(2.48, 64).rotateX(-Math.PI / 2), sigilStone, 0, 0.003).receiveShadow = true;
     ring('sigil-outer-inlay', 2.35, 2.39, bronze);
     ring('sigil-inner-inlay', 1.62, 1.65, bronze);
     ring('processional-inlay', 8.95, 9.015, bronze);
@@ -272,13 +286,13 @@ export function buildArena(scene, { isMobile = false, reducedMotion = false } = 
         braziers.map((p) => ({ ...p, y: 1.35 })));
     batch('brazier-rims', new THREE.TorusGeometry(0.56, 0.048, 4, 12).rotateX(-Math.PI / 2), bronze,
         braziers.map((p) => ({ ...p, y: 1.54 })));
-    const fireGeometry = new THREE.ConeGeometry(0.3, 0.95, 5);
-    fireGeometry.translate(0, 0.475, 0);
+    const fireGeometry = new THREE.PlaneGeometry(1.25, 1.9);
+    fireGeometry.translate(0, 0.86, 0);
+    const flameMaterial = fireMaterial({ billboard: true, tile: 0.7, power: 1.5 });
+    const coreMaterial = fireMaterial({ billboard: true, tile: 0.7, power: 1.5, tint: 0xffe0a8 });
     const flamePlacements = braziers.map((p) => ({ ...p, y: 1.51 }));
-    const flames = batch('brazier-flames', fireGeometry,
-        new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff9a3c).multiplyScalar(1.7) }), flamePlacements);
-    const cores = batch('brazier-fire-cores', fireGeometry,
-        new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffdfa1).multiplyScalar(2.4) }),
+    const flames = batch('brazier-flames', fireGeometry, flameMaterial, flamePlacements);
+    const cores = batch('brazier-fire-cores', fireGeometry, coreMaterial,
         flamePlacements.map((p) => ({ ...p, sx: 0.62, sy: 0.7, sz: 0.62 })));
     flames.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     cores.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -334,6 +348,8 @@ export function buildArena(scene, { isMobile = false, reducedMotion = false } = 
     function update(dt) {
         if (reducedMotion || !Number.isFinite(dt) || dt <= 0) return;
         time += Math.min(dt, 0.1);
+        flameMaterial.uniforms.time.value = time;
+        coreMaterial.uniforms.time.value = time * 1.3 + 7;
         for (let i = 0; i < braziers.length; i++) {
             const p = flamePlacements[i];
             const sway = Math.sin(time * 4.8 + i * 1.9);
@@ -386,9 +402,19 @@ export function buildAtmosphere(scene, { isMobile = false, reducedMotion = false
         shaftColors.push(0.34 * fade, 0.42 * fade, 0.55 * fade);
     }
     shaftGeometry.setAttribute('color', new THREE.Float32BufferAttribute(shaftColors, 3));
-    const shaftMaterial = new THREE.MeshBasicMaterial({
-        vertexColors: true, transparent: true, opacity: isMobile ? 0.2 : 0.26,
-        blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false,
+    // Fades where the cone turns edge-on, so a shaft reads as light in dust and not as a solid.
+    const shaftMaterial = new THREE.ShaderMaterial({
+        uniforms: { opacity: { value: 0.3 } },
+        vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+        vertexShader: `varying vec3 vC; varying float vF;
+void main(){
+  vC = color;
+  vec4 p = modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+  vec3 n = normalize((modelViewMatrix * instanceMatrix * vec4(normal, 0.0)).xyz);
+  vF = pow(abs(dot(n, normalize(-p.xyz))), 2.2) * smoothstep(1.5, 7.0, -p.z);
+  gl_Position = projectionMatrix * p;
+}`,
+        fragmentShader: 'uniform float opacity; varying vec3 vC; varying float vF; void main(){ gl_FragColor = vec4(vC * vF * opacity, 1.0); }',
     });
     const shaftFeet = [[0.6, -0.4, 1.15], [-4.2, 3.4, 0.75], [5.1, -4.6, 0.7], [-6.8, -5.8, 0.55]];
     const shafts = new THREE.InstancedMesh(shaftGeometry, shaftMaterial, shaftFeet.length);
@@ -451,7 +477,7 @@ export function buildAtmosphere(scene, { isMobile = false, reducedMotion = false
     group.add(mist);
 
     // --- The golden tree: a distant beacon framed by the broken arches. ---
-    const treeGold = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xe7b456).multiplyScalar(1.5), fog: false });
+    const treeGold = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xe7b456).multiplyScalar(0.34), fog: false });
     const trunkStrands = [];
     for (let i = 0; i < 9; i++) {
         const a = (i / 9) * Math.PI * 2;
@@ -463,13 +489,30 @@ export function buildAtmosphere(scene, { isMobile = false, reducedMotion = false
     }
     const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.55, 0.9, 13, 6), treeGold, trunkStrands.length);
     trunk.name = 'golden-tree-trunk';
-    const canopyPieces = [];
-    for (let i = 0; i < (isMobile ? 26 : 42); i++) {
+    // Leaves are soft points of light gathered into boughs, so the crown reads as foliage, not discs.
+    const leafCount = isMobile ? 420 : 1100;
+    const leafAt = new Float32Array(leafCount * 3);
+    const leafTint = new Float32Array(leafCount * 3);
+    const boughs = Array.from({ length: 16 }, () => {
         const a = random() * Math.PI * 2;
         const r = Math.sqrt(random()) * 17;
-        canopyPieces.push({ x: Math.cos(a) * r, y: 40 + (random() - 0.4) * 10 - r * 0.35, z: Math.sin(a) * r * 0.6, s: 3 + random() * 4 });
+        return [Math.cos(a) * r, 40 + (random() - 0.4) * 10 - r * 0.35, Math.sin(a) * r * 0.6];
+    });
+    for (let i = 0; i < leafCount; i++) {
+        const bough = boughs[i % boughs.length];
+        const spread = () => (random() + random() + random() - 1.5) * 8;
+        const x = bough[0] + spread() * 1.3;
+        const y = bough[1] + spread() * 0.6;
+        leafAt.set([x, y, bough[2] + spread()], i * 3);
+        const glow = 0.25 + random() ** 3 * 0.9;
+        leafTint.set([glow, glow * 0.62, glow * 0.22], i * 3);
     }
-    const canopy = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), treeGold, canopyPieces.length);
+    const leaves = new THREE.BufferGeometry();
+    leaves.setAttribute('position', new THREE.BufferAttribute(leafAt, 3));
+    leaves.setAttribute('color', new THREE.BufferAttribute(leafTint, 3));
+    const canopy = new THREE.Points(leaves, new THREE.PointsMaterial({
+        map: glowTexture, size: 2.6, vertexColors: true, fog: false, transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending,
+    }));
     canopy.name = 'golden-tree-canopy';
     const treeRoot = new THREE.Group();
     treeRoot.position.set(30, -6, -96);
@@ -480,15 +523,12 @@ export function buildAtmosphere(scene, { isMobile = false, reducedMotion = false
         dummy.scale.setScalar(p.s);
         dummy.updateMatrix();
         mesh.setMatrixAt(i, dummy.matrix);
-        if (mesh === canopy) mesh.setColorAt(i, new THREE.Color(1, 1, 1).multiplyScalar(0.7 + random() * 0.55));
     });
     placeAll(trunk, trunkStrands);
-    placeAll(canopy, canopyPieces);
-    canopy.computeBoundingSphere();
     trunk.computeBoundingSphere();
     treeRoot.add(trunk, canopy);
     const halo = new THREE.Sprite(new THREE.SpriteMaterial({
-        map: glowTexture, color: 0xffb54a, transparent: true, opacity: 0.55,
+        map: glowTexture, color: 0xffb54a, transparent: true, opacity: 0.32,
         blending: THREE.AdditiveBlending, depthWrite: false, fog: false,
     }));
     halo.name = 'golden-tree-halo';
@@ -511,7 +551,7 @@ export function buildAtmosphere(scene, { isMobile = false, reducedMotion = false
             mist.setMatrixAt(i, dummy.matrix);
         }
         mist.instanceMatrix.needsUpdate = true;
-        shaftMaterial.opacity = (isMobile ? 0.2 : 0.26) * (0.85 + Math.sin(time * 0.6) * 0.15);
+        shaftMaterial.uniforms.opacity.value = (isMobile ? 0.34 : 0.42) * (0.85 + Math.sin(time * 0.6) * 0.15);
         halo.material.opacity = 0.5 + Math.sin(time * 0.4) * 0.06;
     }
     update(1 / 60);
@@ -623,10 +663,10 @@ export function solveCameraTargets({ playerPos, bossPos, aspect, locked = true, 
     const sMax = Math.max(0.8, -dot + Math.sqrt(Math.max(0.25, span)));
     const wantedLook = Math.min(2.4, 0.18 * sep);
     const lookOffsets = [...new Set([0, wantedLook, Math.min(4, 0.38 * sep)])].sort((a, b) => a - b);
-    const heights = [4.2, 5, 5.8, 6.8, 8, 9.6, 11.6, 14, 17, 21, 27, 34, 41];
+    const heights = [2.7, 3.2, 3.8, 4.4, 5, 5.8, 6.8, 8, 9.6, 11.6, 14, 17, 21, 27, 34, 41];
     const spans = [3, 4, 5, 6.2, 7.5, 9, 10.5, 12, 13.5];
     const candidates = [];
-    const costOf = (h, s, lookOff) => Math.abs(h - 4.6) * 1.2 + Math.abs(s - 5) + Math.abs(lookOff - wantedLook);
+    const costOf = (h, s, lookOff) => Math.abs(h - 2.9) * 1.1 + Math.abs(s - 4.6) + Math.abs(lookOff - wantedLook);
     for (const h of heights) {
         for (const s of spans) {
             for (const lookOff of lookOffsets) {
@@ -653,7 +693,7 @@ export function solveCameraTargets({ playerPos, bossPos, aspect, locked = true, 
     let bestViolation = Infinity;
     for (const candidate of candidates) {
         _solveEye.copy(mid).addScaledVector(back, candidate.s);
-        _solveEye.y = Math.min(42, Math.max(4, playerPos.y + candidate.h));
+        _solveEye.y = Math.min(42, Math.max(2.6, playerPos.y + candidate.h));
         _solveLook.copy(mid).addScaledVector(back, candidate.lookOff);
         _solveLook.y = playerPos.y + 1.5;
         const violation = framingViolation(_solveEye, _solveLook, safeAspect, fighters);
@@ -684,24 +724,33 @@ export function solveCameraTargets({ playerPos, bossPos, aspect, locked = true, 
     };
 }
 
-export function createEngine(canvas, isMobile) {
+/** @param {{ reduced: () => boolean, onChange: (fn: () => void) => () => void }} motion */
+export function createEngine(canvas, isMobile, motion) {
     // ---------- Renderer ----------
     const renderer = new THREE.WebGLRenderer({
         canvas,
-        antialias: !isMobile,
+        // The desktop path smooths edges in the post target; asking twice only burns fill rate.
+        antialias: false,
         powerPreference: 'high-performance',
         stencil: false,
     });
     // Quality tiers, highest first. The governor below steps down when frames run long.
-    //   3 bloom + MSAA target, 2048 shadows | 2 bloom, 1024 shadows | 1 direct render, small shadows
-    //   0 no shadow pass, reduced resolution
+    //   3 bloom + MSAA target, 2048 shadows | 2 bloom, 1024 shadows | 1 no bloom | 0 half-rate small shadows
     const MAX_TIER = isMobile ? 1 : 3;
-    let tier = MAX_TIER;
+    // Laptop graphics share memory with the CPU: skip the tier they would only be demoted from mid-scene.
+    const gl = renderer.getContext?.();
+    const gpu = gl?.getExtension?.('WEBGL_debug_renderer_info');
+    const integrated = Boolean(gpu) && /Intel(?!.*Arc)|SwiftShader|Basic Render|Radeon\(TM\) Graphics/i.test(String(gl.getParameter(gpu.UNMASKED_RENDERER_WEBGL)));
+    let tier = integrated ? Math.min(MAX_TIER, 2) : MAX_TIER;
+    canvas.dataset.quality = String(tier);
     const dprCaps = [1, isMobile ? 1.25 : 1.5, 1.5, 1.75];
-    const shadowSizes = [0, isMobile ? 512 : 1024, 1024, 2048];
+    const shadowSizes = [512, isMobile ? 512 : 1024, 1024, 2048];
     let dprScale = 1;
-    const applyPixelRatio = () => {
-        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, dprCaps[tier]) * dprScale);
+    // Shared-memory graphics are bound by pixels, so they get a pixel budget rather than a ratio.
+    const pixelBudget = integrated && !isMobile ? 0.8e6 : Infinity;
+    const applyPixelRatio = (area = 1) => {
+        const ratio = Math.min(window.devicePixelRatio || 1, dprCaps[tier], Math.sqrt(pixelBudget / area));
+        renderer.setPixelRatio(ratio * dprScale);
     };
     applyPixelRatio();
     renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -714,11 +763,8 @@ export function createEngine(canvas, isMobile) {
 
     // ---------- Scene & atmosphere ----------
     const scene = new THREE.Scene();
-    const reducedQuery = typeof window.matchMedia === 'function'
-        ? window.matchMedia('(prefers-reduced-motion: reduce)')
-        : null;
-    let reducedMotion = reducedQuery ? reducedQuery.matches : false;
-    const arena = buildArena(scene, { isMobile, reducedMotion });
+    let reducedMotion = motion.reduced();
+    const arena = buildArena(scene, { isMobile, reducedMotion, lite: integrated });
     const atmosphere = buildAtmosphere(scene, { isMobile, reducedMotion });
 
     // Moonlight casts the fighters' shadows across the paving (the stone itself never casts).
@@ -750,7 +796,7 @@ export function createEngine(canvas, isMobile) {
     let useComposer = false;
     if (!isMobile) {
         try {
-            const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
+            const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: tier >= 3 ? 4 : 0 });
             composer = new EffectComposer(renderer, target);
             composer.addPass(new RenderPass(scene, camera));
             bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.62, 0.55, 0.82);
@@ -791,7 +837,22 @@ export function createEngine(canvas, isMobile) {
         camRig._desiredLook.copy(solution.look);
         camRig.pos.lerp(camRig._desiredPos, stiffness);
         camRig.look.lerp(camRig._desiredLook, stiffness);
+        applyView(SOLVER_FOV);
+    }
 
+    /** Hands the lens to a cinematic; the fight camera later eases on from wherever it ends. */
+    function setView(position, look, fov) {
+        camRig.pos.copy(position);
+        camRig.look.copy(look);
+        camRig._hint = null;
+        applyView(fov);
+    }
+
+    function applyView(fov) {
+        if (Math.abs(camera.fov - fov) > 0.01) {
+            camera.fov = Math.abs(camera.fov - fov) < 0.4 ? fov : camera.fov + (fov - camera.fov) * 0.35;
+            camera.updateProjectionMatrix();
+        }
         const shakeScale = reducedMotion ? 0 : 1;
         const shakeX = camRig.shakeX * shakeScale;
         const shakeY = camRig.shakeY * shakeScale;
@@ -807,6 +868,7 @@ export function createEngine(canvas, isMobile) {
         const h = (parent ? parent.clientHeight : canvas.clientHeight) || 1;
         canvas.style.width = '100%';
         canvas.style.height = '100%';
+        applyPixelRatio(w * h);
         renderer.setSize(w, h, false);
         if (composer) {
             composer.setPixelRatio(renderer.getPixelRatio());
@@ -816,13 +878,12 @@ export function createEngine(canvas, isMobile) {
         camera.updateProjectionMatrix();
     }
     const onWindowResize = () => resize();
-    const onMotionChange = (event) => {
-        reducedMotion = Boolean(event.matches);
+    const stopMotion = motion.onChange(() => {
+        reducedMotion = motion.reduced();
         arena.setReducedMotion(reducedMotion);
         atmosphere.setReducedMotion(reducedMotion);
-    };
+    });
     window.addEventListener('resize', onWindowResize);
-    if (reducedQuery && reducedQuery.addEventListener) reducedQuery.addEventListener('change', onMotionChange);
     resize();
 
     // ---------- Quality governor ----------
@@ -830,39 +891,58 @@ export function createEngine(canvas, isMobile) {
     // recompiling shaders mid-fight. Each step removes the costliest remaining feature.
     function applyTier(next) {
         tier = next;
-        useComposer = Boolean(composer) && tier >= 2;
+        canvas.dataset.quality = String(tier);
+        // Nothing here may change a shader: a rebuild mid-fight costs far more than the feature saves.
+        if (bloom) bloom.enabled = tier >= 2;
         if (composer) {
             for (const target of [composer.renderTarget1, composer.renderTarget2]) {
-                target.samples = tier >= 3 ? 4 : 0;
+                const samples = tier >= 3 ? 4 : 0;
+                if (target.samples === samples) continue;
+                target.samples = samples;
                 target.dispose();
             }
         }
-        const shadowOn = tier >= 1;
-        if (moon.castShadow !== shadowOn) moon.castShadow = shadowOn;
-        if (shadowOn && moon.shadow.mapSize.x !== shadowSizes[tier]) {
+        if (moon.shadow.mapSize.x !== shadowSizes[tier]) {
             moon.shadow.mapSize.set(shadowSizes[tier], shadowSizes[tier]);
             moon.shadow.map?.dispose();
             moon.shadow.map = null;
         }
-        if (tier === 0) dprScale = Math.min(dprScale, 0.8);
-        applyPixelRatio();
         resize();
     }
-    // Leaky bucket: each frame slower than ~36 fps adds to it (more for bigger stalls), every smooth
+    // Leaky bucket: each frame slower than ~28 fps adds to it (more for bigger stalls), every smooth
     // frame drains it. A lone hitch decays away; a sustained run of slow frames fills it quickly.
-    const SLOW_MS = 28;
+    const SLOW_MS = 36;
     const BUCKET_LIMIT = 12;
     let warmup = 2500;            // ms; shader compilation and first uploads are not representative
     let bucket = 0;
+    let average = 16;
+    // Fewer pixels only help when the GPU is the bottleneck. If a cut buys nothing, it is undone for good.
+    let trial = null;
+    let pixelsHelp = true;
     function updatePerformance(frameSeconds) {
         if (!Number.isFinite(frameSeconds) || frameSeconds <= 0) return;
         if (warmup > 0) { warmup -= Math.min(frameSeconds * 1000, 400); return; }
         const ms = Math.min(frameSeconds * 1000, 250);   // one tab-switch stall must not look like a trend
+        average += (Math.min(ms, 80) - average) * 0.05;
+        if (trial && (trial.left -= ms) <= 0) {
+            if (average > trial.average * 0.93 && average > SLOW_MS) {
+                pixelsHelp = false;
+                dprScale = trial.scale;
+                resize();
+            }
+            trial = null;
+        }
         bucket = Math.max(0, bucket + (ms > SLOW_MS ? 1 + ms / 50 : -0.1));
-        if (bucket < BUCKET_LIMIT) return;
+        if (bucket < BUCKET_LIMIT || trial) return;
         bucket = 0;
-        if (tier > 0) applyTier(tier - 1);
-        else if (dprScale > 0.55) { dprScale = Math.max(0.55, dprScale - 0.15); applyPixelRatio(); resize(); }
+        // Bloom and shadows cost little next to resolution, so sharpness goes first and atmosphere last.
+        const floor = tier > 0 ? 0.72 : 0.55;
+        if (tier === 3) applyTier(2);
+        else if (pixelsHelp && dprScale > floor) {
+            trial = { scale: dprScale, average, left: 2500 };
+            dprScale = Math.max(floor, dprScale - 0.14);
+            resize();
+        } else if (tier > 0) applyTier(tier - 1);
         warmup = 800;
     }
 
@@ -872,7 +952,18 @@ export function createEngine(canvas, isMobile) {
         atmosphere.update(dt);
     }
 
+    let frame = 0;
+    /** Builds every shader the fight can need, hidden effects included, while the menu is up. */
+    function prewarm() {
+        const target = useComposer ? composer.readBuffer : null;
+        renderer.setRenderTarget(target);
+        const ready = renderer.compileAsync(scene, camera);
+        renderer.setRenderTarget(null);
+        return ready;
+    }
+
     function render() {
+        renderer.shadowMap.autoUpdate = tier > 0 || (frame++ & 1) === 0;
         if (useComposer) composer.render();
         else renderer.render(scene, camera);
     }
@@ -894,11 +985,11 @@ export function createEngine(canvas, isMobile) {
 
     return {
         renderer, scene, camera,
-        updateCamera, updateEnvironment, render, resize, camRig,
+        prewarm, updateCamera, setView, updateEnvironment, render, resize, camRig,
         getStats, updatePerformance, arena, atmosphere, setBloomBoost,
         dispose() {
             window.removeEventListener('resize', onWindowResize);
-            if (reducedQuery && reducedQuery.removeEventListener) reducedQuery.removeEventListener('change', onMotionChange);
+            stopMotion();
             composer?.dispose();
             envTarget?.dispose();
             const disposed = new Set();

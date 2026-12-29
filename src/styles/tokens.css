@@ -21,6 +21,8 @@
   --c-green-deep: #14532d;
   --c-green-glow: rgba(74, 222, 128, 0.14);
 
+  --c-qa: #22d3ee;
+  --c-ent: #60a5fa;
   --c-ai: #a78bfa;
   --c-game: #fbbf24;
 
@@ -29,13 +31,14 @@
   --shadow-window: 0 18px 50px rgba(0, 0, 0, 0.55);
   --shadow-pixel: 4px 4px 0 rgba(0, 0, 0, 0.55);
 
-  --font-mono: 'JetBrains Mono', 'Handjet', ui-monospace, monospace;
-  --font-term: 'VT323', 'Handjet', monospace;
-  --font-pixel: 'Press Start 2P', 'Handjet', monospace;
-  --font-body: 'Pixelify Sans', 'JetBrains Mono', 'Handjet', sans-serif;
+  --font-mono: 'JetBrains Mono', 'IBM Plex Sans Arabic', ui-monospace, monospace;
+  --font-term: 'JetBrains Mono', 'IBM Plex Sans Arabic', monospace;
+  --font-pixel: 'JetBrains Mono', 'IBM Plex Sans Arabic', monospace;
+  --font-body: 'Geist', 'IBM Plex Sans Arabic', system-ui, sans-serif;
+  --font-display: 'Geist', 'IBM Plex Sans Arabic', system-ui, sans-serif;
 
   --nav-h: 56px;
-  --status-h: 34px;
+  --status-h: 52px;
 }
 
 [data-theme='light'] {
@@ -58,6 +61,8 @@
   --c-green-deep: #365314;
   --c-green-glow: rgba(22, 163, 74, 0.12);
 
+  --c-qa: #0e7490;
+  --c-ent: #2563eb;
   --c-ai: #7c3aed;
   --c-game: #d97706;
 

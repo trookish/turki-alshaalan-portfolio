@@ -1,94 +1,76 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
+import { playUi, unlockSound } from './uiSounds'
+import type { UiSound } from './uiSounds'
 
 interface SoundValue {
   enabled: boolean
   toggle: () => void
-  play: (name: 'hover' | 'click') => void
 }
 
 const SoundContext = createContext<SoundValue | null>(null)
 
-const base = import.meta.env.BASE_URL
+const INTERACTIVE = 'a, button, [role="button"], input[type="submit"]'
+const HOVER_COOLDOWN_MS = 90
+
+/** Picks the sound that says what the click does. */
+function soundFor(el: Element): UiSound | null {
+  // The sound switch answers for itself, and the game has its own audio.
+  if (el.closest('[data-sound="none"], .game-modal')) return el.matches('.game-close') ? 'close' : null
+  if (el.matches('.modal-close, .image-viewer-close, .guide-bubble button')) return 'close'
+  if (el.matches('.sb-toggle, .hamburger')) return el.getAttribute('aria-expanded') === 'true' ? 'off' : 'on'
+  if (el.matches('.sb-all')) return el.classList.contains('collapsed') ? 'on' : 'off'
+  if (el.matches('.project-card, .cert-card, .ach-card, .play-btn, .exp-project-btn, .mention[data-opens]')) return 'open'
+  if (el.matches('a[href^="#"]')) return 'nav'
+  return 'tap'
+}
 
 export function SoundProvider({ children }: { children: ReactNode }) {
   const [enabled, setEnabled] = useState(() => localStorage.getItem('sound') !== 'false')
-  const lastHover = useRef<Element | null>(null)
-  const lastHoverAt = useRef(0)
 
   useEffect(() => {
-    window.dispatchEvent(new CustomEvent('soundToggle', { detail: { enabled } }))
-  }, [enabled])
-
-  const play = useCallback((name: 'hover' | 'click') => {
     if (!enabled) return
-    const path = name === 'hover' ? 'Sounds/Normal/Hover.wav' : 'Sounds/Normal/Click.wav'
-    const volume = name === 'hover' ? 0.14 : 0.3
-    const el = new Audio(`${base}${path}`)
-    el.volume = volume
-    el.playbackRate = 0.8 + Math.random() * 0.4
-    void el.play().catch(() => {})
-  }, [enabled])
+    let last: Element | null = null
+    let lastAt = 0
 
-  useEffect(() => {
-    const HOVER_SCOPE =
-      'a, button, [role="button"], .nav-tab, .filter-chip, .project-card, .cert-card, .ach-card, .exp-card, .edu-card, .status-chip, .sound-fab, .btn'
-    const HOVER_COOLDOWN_MS = 90
-
-    const onOver = (e: Event) => {
-      const target = e.target as Element | null
-      if (!target || !(target instanceof Element)) return
-
-      const next = target.closest(HOVER_SCOPE)
-      if (!next) return
-      if (lastHover.current === next) return
-
+    const onOver = (e: PointerEvent) => {
+      // A finger has no hover; its tap already sounds.
+      if (e.pointerType !== 'mouse') return
+      const next = (e.target as Element | null)?.closest(INTERACTIVE) ?? null
+      if (next === last) return
+      last = next
+      if (!next || next.closest('.game-modal')) return
       const now = performance.now()
-      if (now - lastHoverAt.current < HOVER_COOLDOWN_MS) {
-        lastHover.current = next
-        return
-      }
-
-      lastHover.current = next
-      lastHoverAt.current = now
-      play('hover')
+      if (now - lastAt < HOVER_COOLDOWN_MS) return
+      lastAt = now
+      playUi('hover')
     }
 
-    const onClick = (e: Event) => {
-      const target = e.target as Element | null
-      if (!target || !(target instanceof Element)) return
-      if (!target.closest(HOVER_SCOPE)) return
-      play('click')
-    }
-
-    const onLeave = () => {
-      lastHover.current = null
-    }
-
-    const onOut = (e: Event) => {
-      if (!(e as PointerEvent).relatedTarget) onLeave()
+    const onClick = (e: MouseEvent) => {
+      const el = (e.target as Element | null)?.closest(INTERACTIVE)
+      const sound = el && soundFor(el)
+      if (!sound) return
+      unlockSound()
+      playUi(sound)
     }
 
     document.addEventListener('pointerover', onOver, true)
     document.addEventListener('click', onClick, true)
-    document.addEventListener('pointerout', onOut, true)
-
     return () => {
       document.removeEventListener('pointerover', onOver, true)
       document.removeEventListener('click', onClick, true)
-      document.removeEventListener('pointerout', onOut, true)
     }
-  }, [play])
+  }, [enabled])
 
   const toggle = useCallback(() => {
-    setEnabled((prev) => {
-      const next = !prev
-      localStorage.setItem('sound', String(next))
-      return next
-    })
-  }, [])
+    const next = !enabled
+    setEnabled(next)
+    localStorage.setItem('sound', String(next))
+    unlockSound()
+    playUi(next ? 'on' : 'off')
+  }, [enabled])
 
-  const value = useMemo(() => ({ enabled, toggle, play }), [enabled, toggle, play])
+  const value = useMemo(() => ({ enabled, toggle }), [enabled, toggle])
 
   return <SoundContext.Provider value={value}>{children}</SoundContext.Provider>
 }

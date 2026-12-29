@@ -279,6 +279,8 @@
   --pdf-ink2: #c3d1c7;
   --pdf-ink3: #98a89c;
   --pdf-green: #4ade80;
+  --pdf-qa: #22d3ee;
+  --pdf-ent: #60a5fa;
   --pdf-ai: #a78bfa;
   --pdf-game: #fbbf24;
 }
@@ -293,6 +295,8 @@
   --pdf-ink2: #3b4842;
   --pdf-ink3: #6b7a71;
   --pdf-green: #15803d;
+  --pdf-qa: #0e7490;
+  --pdf-ent: #2563eb;
   --pdf-ai: #6d28d9;
   --pdf-game: #b45309;
 }
@@ -450,6 +454,8 @@
 }
 
 .pdf-tag-swe { color: var(--pdf-green); border-color: color-mix(in srgb, var(--pdf-green) 50%, transparent); }
+.pdf-tag-qa { color: var(--pdf-qa); border-color: color-mix(in srgb, var(--pdf-qa) 50%, transparent); }
+.pdf-tag-ent { color: var(--pdf-ent); border-color: color-mix(in srgb, var(--pdf-ent) 50%, transparent); }
 .pdf-tag-ai { color: var(--pdf-ai); border-color: color-mix(in srgb, var(--pdf-ai) 50%, transparent); }
 .pdf-tag-game { color: var(--pdf-game); border-color: color-mix(in srgb, var(--pdf-game) 50%, transparent); }
 
@@ -1116,7 +1122,7 @@
   gap: 6mm;
   justify-content: flex-start;
   flex: none;
-  margin-block-start: 5mm;
+  margin-block-start: 1.5mm;
 }
 
 .pdf-job--wide .pdf-job-fact {
@@ -1646,6 +1652,8 @@
 
   html:not(:has(.pdf-shell)) .navbar,
   html:not(:has(.pdf-shell)) .statusbar,
+  html:not(:has(.pdf-shell)) .ascii-backdrop,
+  html:not(:has(.pdf-shell)) .ascii-gap,
   html:not(:has(.pdf-shell)) .sound-fab,
   html:not(:has(.pdf-shell)) .scroll-hint,
   html:not(:has(.pdf-shell)) .hero-bg,

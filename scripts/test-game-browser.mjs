@@ -62,10 +62,14 @@ try {
   assert.ok(await evaluate(`!!document.querySelector('.game-intro')`), 'Game must explain the challenge and wait for Begin before combat')
   console.log('PASS: deliberate encounter start')
 
-  // Begin the fight and let the countdown resolve.
+  // Begin the fight: the boss cinematic must play, then give way to a skip.
   await evaluate(`document.querySelector('.game-intro .game-primary').click()`)
   await until(`!document.querySelector('.game-intro')`)
-  await sleep(3600)
+  await sleep(1500)
+  assert.ok(await evaluate(`(document.querySelector('.cine-line')?.textContent || '').length > 0`), 'The boss cinematic must open the encounter')
+  await shot('desktop-cinematic')
+  await key('Enter')
+  await sleep(1200)
   assert.ok(await evaluate(`!!document.querySelector('.hud-boss.visible')`), 'Boss bar must be visible during the fight')
   assert.ok(await evaluate(`(document.querySelector('.hud-phase')?.textContent || '').length > 0`), 'Phase line must label the encounter')
   assert.ok(await evaluate(`document.querySelector('.hud-lock')?.style.display === 'block'`), 'Lock-on marker must anchor on the boss')

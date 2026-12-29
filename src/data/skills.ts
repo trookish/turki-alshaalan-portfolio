@@ -16,6 +16,14 @@ export const skillCategories: SkillCategory[] = [
     ],
   },
   {
+    name: { en: 'Professional Roles', ar: 'الأدوار المهنية' },
+    discipline: 'core',
+    items: [
+      { en: 'Quality Assurance', ar: 'ضمان الجودة' },
+      { en: 'Enterprise Applications', ar: 'تطبيقات المؤسسات' },
+    ],
+  },
+  {
     name: { en: 'Full-Stack Development', ar: 'تطوير الشامل' },
     discipline: 'swe',
     items: [

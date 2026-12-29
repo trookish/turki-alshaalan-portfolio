@@ -1,6 +1,6 @@
 /**
  * Souls-like Battle Game - Knight Rig
- * Procedural low-poly knight. Hierarchy:
+ * Procedural plate-armoured knight (geometry and cloth live in armor.js). Hierarchy:
  *   root → spin (somersault / spin-slash yaw) → body (hips) → legs + upper (torso/head/arms)
  *
  * Every state pose is rebuilt from `restPose()` (the combat-ready guard) so no channel leaks
@@ -8,8 +8,16 @@
  * (roll, knockdown, kneel, leap, death) fold hip → knee → foot directly, and the two leg
  * solutions are blended so entering or leaving a tuck never teleports the feet.
  * Weight transfer comes from step targets and hip travel, not raw hip rotations.
+ *
+ * Motion has three layers: the keyed pose, inertialised transitions (the difference to the last
+ * pose decays, so a cancel responds at once and still flows), and springs on elbows, wrists,
+ * neck and cape that trail behind the keyed joints.
  */
 import * as THREE from 'three';
+import {
+    blobTexture, bladeShape, clothTexture, createCape, cuirass, drape, fuse, plateCurve, ribbon,
+    shieldFace, shieldRim, steelMaps, turned, withRim,
+} from './armor.js';
 
 const legH = 0.695;      // hip height of a fully standing rig
 const torsoH = 0.62;
@@ -31,7 +39,7 @@ function easeInOutCubic(x) { return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * 
 function lerp(a, b, t) { return a + (b - a) * t; }
 function approach(x, target, step) { return x < target ? Math.min(target, x + step) : Math.max(target, x - step); }
 
-// States that snap the upper body into place (gameplay readability) instead of crossfading.
+// States whose first frames matter for gameplay: the previous pose lets go faster.
 const HARD_STATES = new Set(['attack', 'roll', 'dead', 'parry', 'guardbroken', 'backstep', 'knockdown', 'stanceBreak', 'roar']);
 // States that fold the leg chain directly instead of running the foot IK.
 const TUCK_STATES = new Set(['roll', 'knockdown', 'stanceBreak', 'dead']);
@@ -50,7 +58,6 @@ const POSE_KEYS = [
     'capeX', 'capeY', 'tabX', 'tabY',
     'blobOp',
 ];
-const STEP_KEYS = ['stepLX', 'stepLY', 'stepLZ', 'stepRX', 'stepRY', 'stepRZ'];
 
 /** Combat-ready guard stance (ER knight): shield half raised, sword low and ready. */
 const GUARD = {
@@ -71,17 +78,38 @@ const GUARD = {
 
 function restPose() { return { ...GUARD }; }
 
+/** How far each elbow folds (right, left) per state; attacks compute their own. */
+const ELBOWS = {
+    idle: [0.62, 0.95], run: [0.85, 1.0], roll: [1.55, 1.7], backstep: [0.75, 1.2], knockdown: [0.35, 0.4],
+    stanceBreak: [0.4, 1.0], roar: [0.55, 0.6], heal: [1.0, 1.0], dead: [0.35, 0.45], block: [1.05, 1.3],
+    parry: [0.6, 0.75], stagger: [0.8, 0.9], guardbroken: [0.6, 0.5], victory: [0.25, 1.1],
+};
+
 export function createKnight({ color = 0x4ade80, darkColor = 0x1a1d1f, scale = 1, isBoss = false } = {}) {
-    // Per-rig resources are shared by matching parts, never by separately disposed rigs.
-    const armorMat = new THREE.MeshStandardMaterial({ color: isBoss ? 0x48484b : 0x747d83, metalness: 0.72, roughness: 0.48, flatShading: true });
-    const edgeMat = new THREE.MeshStandardMaterial({ color: 0xa0a9ad, metalness: 0.8, roughness: 0.36, flatShading: true });
-    const darkMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(darkColor).lerp(new THREE.Color(0x28292b), 0.65), metalness: 0.28, roughness: 0.82 });
-    const accent = new THREE.Color(color).lerp(new THREE.Color(0x4c5150), 0.65).multiplyScalar(0.7);
-    const clothMat = new THREE.MeshLambertMaterial({ color: accent, side: THREE.DoubleSide });
-    const visorMat = new THREE.MeshBasicMaterial({ color: isBoss ? 0xdf622c : 0x090b0d });
-    const box = new THREE.BoxGeometry(1, 1, 1);
-    const round = new THREE.CylinderGeometry(1, 0.86, 1, 8);
-    const plate = new THREE.CylinderGeometry(1, 0.78, 1, 6);
+    // Per-rig materials; geometry of one bone and one material is merged into one draw.
+    const steel = steelMaps();
+    const metal = (hex, roughness, metalness, bump) => withRim(new THREE.MeshStandardMaterial({
+        color: hex, metalness, roughness, normalMap: steel.normal, roughnessMap: steel.rough,
+        normalScale: new THREE.Vector2(bump, bump),
+    }), isBoss ? 0xe8885c : 0x9fc4ff, isBoss ? 0.2 : 0.36);
+    const armorMat = metal(isBoss ? 0x35353a : 0x8b949b, isBoss ? 0.55 : 0.46, 0.88, isBoss ? 0.42 : 0.35);
+    const edgeMat = metal(isBoss ? 0x7d6a55 : 0xb9a06a, 0.42, 0.9, 0.35);
+    const darkMat = new THREE.MeshStandardMaterial({
+        color: new THREE.Color(darkColor).lerp(new THREE.Color(0x1d1e21), 0.65), metalness: 0.35, roughness: 0.85,
+        normalMap: steel.normal, normalScale: new THREE.Vector2(1.4, 1.4),
+    });
+    const accent = new THREE.Color(isBoss ? 0x3a0d0b : 0x24324a).lerp(new THREE.Color(color), isBoss ? 0.08 : 0.06);
+    const clothMat = withRim(new THREE.MeshStandardMaterial({
+        color: accent, side: THREE.DoubleSide, roughness: 0.95, metalness: 0,
+    }), isBoss ? 0xff5a24 : 0x9fc4ff, 0.28);
+    const capeMat = clothMat.clone();
+    withRim(capeMat, isBoss ? 0xff5a24 : 0x9fc4ff, 0.3);
+    capeMat.color.set(0xffffff);
+    capeMat.map = clothTexture(accent, isBoss ? 0.3 : 0.1);
+    capeMat.alphaTest = 0.5;
+    const visorMat = new THREE.MeshBasicMaterial({ color: isBoss ? new THREE.Color(0xff5a1c).multiplyScalar(2.6) : 0x050607 });
+    const bladeMat = metal(isBoss ? 0x55565c : 0xcfd8de, 0.3, 0.95, 0.25);
+
     const group = (name, parent, x = 0, y = 0, z = 0) => {
         const node = new THREE.Group();
         node.name = name;
@@ -89,76 +117,161 @@ export function createKnight({ color = 0x4ade80, darkColor = 0x1a1d1f, scale = 1
         parent?.add(node);
         return node;
     };
-    const mesh = (name, parent, geometry, material, dimensions, position = [0, 0, 0]) => {
-        const node = new THREE.Mesh(geometry, material);
+    /** One mesh from many shapes: [geometry, position, rotation, scale]. */
+    const part = (name, parent, material, pieces, origin = null) => {
+        const node = new THREE.Mesh(fuse(pieces), material);
         node.name = name;
-        node.scale.set(...dimensions);
-        node.position.set(...position);
+        if (origin) {
+            node.geometry.translate(-origin[0], -origin[1], -origin[2]);
+            node.position.set(...origin);
+        }
         node.castShadow = true;
         parent.add(node);
         return node;
-    };
-    const outline = (points, depth) => {
-        const shape = new THREE.Shape();
-        points.forEach(([x, y], i) => i ? shape.lineTo(x, y) : shape.moveTo(x, y));
-        shape.closePath();
-        const geometry = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: true, bevelSegments: 1, steps: 1, bevelSize: 0.008, bevelThickness: 0.008 });
-        geometry.translate(0, 0, -depth / 2);
-        return geometry;
     };
 
     const root = group('knight');
     const spin = group('spin', root);
     const body = group('hips', spin, 0, legH);
     const upper = group('upper', body);
-    mesh('mail', upper, box, darkMat, [0.46, 0.52, 0.3], [0, 0.27, 0]);
-    const torso = mesh('breastplate', upper, plate, armorMat, [isBoss ? 0.395 : 0.34, 0.5, isBoss ? 0.25 : 0.22], [0, 0.31, 0.012]);
-    mesh('belt', upper, box, darkMat, [0.5, 0.085, 0.34], [0, 0.065, 0]);
+    const bulk = isBoss ? 1.16 : 1;
+
+    // --- Torso: a waisted cuirass over mail, faulds and tassets ---
+    part('mail', upper, darkMat, [
+        [turned([[0.10, 0.62], [0.15, 0.55], [0.165, 0.3], [0.145, 0.12], [0.175, 0], [0.215, -0.2], [0.21, -0.23]], 20), [0, 0, 0], null, [bulk * 1.06, 1, 0.8]],
+    ]);
+    const torso = part('breastplate', upper, armorMat, [
+        [cuirass(isBoss), [0, 0, 0]],
+        [turned([[0.168, 0.13], [0.2, 0.05], [0.196, 0.045]], 24), [0, 0, 0], null, [1, 1, 0.82]],
+        [turned([[0.186, 0.07], [0.216, -0.015], [0.212, -0.02]], 24), [0, 0, 0], null, [1, 1, 0.82]],
+        [turned([[0.202, 0.005], [0.236, -0.085], [0.232, -0.09]], 24), [0, 0, 0], null, [1, 1, 0.82]],
+    ]);
+    torso.scale.set(bulk, 1, isBoss ? 1.1 : 1);
+    part('trim', upper, edgeMat, [
+        [new THREE.TorusGeometry(0.158, 0.013, 6, 28), [0, 0.135, 0], [Math.PI / 2, 0, 0], [bulk, 0.84, 1]],
+        [new THREE.TorusGeometry(0.112, 0.016, 6, 24), [0, 0.6, 0], [Math.PI / 2, 0, 0], [1, 0.86, 1]],
+        [turned([[0.085, 0.67], [0.1, 0.62], [0.135, 0.565], [0.13, 0.56]], 20), [0, 0, 0], null, [1, 1, 0.86]],
+        [new THREE.CylinderGeometry(0.034, 0.034, 0.03, 12), [0, 0.135, 0.142], [Math.PI / 2, 0, 0]],
+    ]);
     for (const side of [-1, 1]) {
-        const tasset = mesh('tasset', upper, plate, armorMat, [0.13, 0.2, 0.15], [side * 0.19, -0.03, 0]);
-        tasset.rotation.z = side * 0.12;
+        part('tasset', upper, armorMat, [
+            [plateCurve(0.17, 0.2, 0.13), [side * 0.145 * bulk, -0.14, 0.085], [-0.2, side * 0.42, side * 0.1]],
+            [plateCurve(0.15, 0.13, 0.11), [side * 0.155 * bulk, -0.255, 0.115], [-0.28, side * 0.42, side * 0.12]],
+        ]);
     }
-    const tabard = group('tabard', upper, 0, 0.08, 0.195);
-    mesh('tabard-upper', tabard, box, clothMat, [0.2, 0.22, 0.018], [0, -0.11, 0]);
-    const tabardTip = group('tabard-tip', tabard, 0, -0.22, 0);
-    mesh('tabard-hem', tabardTip, box, clothMat, [0.185, 0.22, 0.018], [0, -0.11, 0]);
-    mesh('gorget', upper, round, edgeMat, [0.19, 0.08, 0.16], [0, 0.59, 0]);
+    const tabard = group('tabard', upper, 0, 0.04, 0.178);
+    part('tabard-upper', tabard, clothMat, [[drape(0.17, 0.24), [0, -0.12, 0]]]);
+    const tabardTip = group('tabard-tip', tabard, 0, -0.235, 0);
+    part('tabard-hem', tabardTip, clothMat, [[drape(0.185, 0.25), [0, -0.12, 0.004]]]);
 
-    const head = group('head', upper, 0, torsoH + headH / 2 + 0.025);
-    mesh('helmet', head, round, armorMat, [0.18, 0.31, 0.17]);
-    const visor = mesh('visor', head, box, visorMat, [0.258, 0.032, 0.026], [0, 0.025, 0.156]);
-    const plume = group('plume', head, 0, 0.16, -0.02);
-    mesh('crest', plume, box, clothMat, [0.055, 0.105, 0.235], [0, 0.025, -0.035]);
+    // --- Head ---
+    const head = group('head', upper, 0, torsoH + headH / 2 + 0.01);
     if (isBoss) {
-        const hornGeometry = new THREE.ConeGeometry(0.065, 0.38, 5);
+        part('helmet', head, armorMat, [
+            [turned([[0.002, 0.2], [0.05, 0.175], [0.096, 0.1], [0.112, 0.01], [0.108, -0.07], [0.09, -0.14], [0.07, -0.15]], 24), [0, 0, 0], null, [1, 1, 1.12]],
+            [new THREE.ConeGeometry(0.1, 0.17, 4, 1), [0, -0.085, 0.075], [Math.PI - 0.25, Math.PI / 4, 0], [0.82, 1, 0.6]],
+            [new THREE.BoxGeometry(0.02, 0.2, 0.05), [0, 0.07, 0.112], [-0.32, 0, 0]],
+        ]);
+    } else {
+        part('helmet', head, armorMat, [
+            [turned([[0.002, 0.185], [0.045, 0.168], [0.09, 0.105], [0.108, 0.02], [0.105, -0.06], [0.088, -0.135], [0.078, -0.14]], 24), [0, 0, 0], null, [1, 1, 1.12]],
+            [turned([[0.012, 0.13], [0.05, 0.05], [0.086, -0.03], [0.09, -0.04]], 18), [0, -0.04, 0.075], [Math.PI / 2 + 0.12, 0, 0], [1, 1, 0.86]],
+            [new THREE.TorusGeometry(0.105, 0.008, 5, 24, Math.PI), [0, 0.07, 0], [0, Math.PI / 2, 0], [1.14, 1.12, 1]],
+        ]);
+    }
+    const visor = part('visor', head, visorMat, isBoss ? [
+        [new THREE.BoxGeometry(0.06, 0.013, 0.02), [-0.042, 0.022, 0.116], [0, -0.42, -0.24]],
+        [new THREE.BoxGeometry(0.06, 0.013, 0.02), [0.042, 0.022, 0.116], [0, 0.42, 0.24]],
+    ] : [
+        [new THREE.TorusGeometry(0.112, 0.0085, 5, 20, 1.7), [0, 0.02, 0.006], [Math.PI / 2, 0, Math.PI / 2 - 0.85], [1.12, 1, 1]],
+    ], [0, 0.02, 0.12]);
+    const plume = group('plume', head, 0, 0.17, -0.03);
+    part('crest', plume, clothMat, isBoss ? [
+        [ribbon([[0, 0, 0], [0, 0.02, -0.12], [0, -0.1, -0.24], [0, -0.3, -0.28]], 0.034)],
+        [ribbon([[0.03, 0, 0], [0.07, 0.0, -0.11], [0.1, -0.13, -0.2], [0.09, -0.32, -0.22]], 0.024)],
+        [ribbon([[-0.03, 0, 0], [-0.07, 0.0, -0.11], [-0.1, -0.13, -0.2], [-0.09, -0.32, -0.22]], 0.024)],
+    ] : [
+        [ribbon([[0, -0.02, 0.02], [0, 0.1, -0.03], [0, 0.1, -0.16], [0, -0.05, -0.27], [0, -0.2, -0.29]], 0.036)],
+    ]);
+    if (isBoss) {
         for (const side of [-1, 1]) {
-            const horn = mesh(`horn-${side}`, head, hornGeometry, edgeMat, [1, 1, 1], [side * 0.205, 0.19, -0.025]);
-            horn.rotation.z = -side * 0.45;
-            horn.rotation.x = -0.24;
+            part(`horn-${side}`, head, edgeMat, [
+                [ribbon([[side * 0.085, 0.08, 0], [side * 0.2, 0.12, -0.03], [side * 0.29, 0.27, -0.05], [side * 0.25, 0.46, 0.03]], 0.034, 0.05)],
+                [ribbon([[side * 0.2, 0.125, -0.03], [side * 0.3, 0.13, 0.03], [side * 0.35, 0.21, 0.09]], 0.02, 0.05)],
+                [ribbon([[side * 0.285, 0.26, -0.05], [side * 0.37, 0.32, -0.08], [side * 0.4, 0.43, -0.07]], 0.017, 0.05)],
+            ], [side * 0.2, 0.19, -0.025]);
         }
-        const crownGeometry = outline([[-0.15, 0], [-0.15, 0.18], [-0.075, 0.10], [0, 0.25], [0.075, 0.10], [0.15, 0.18], [0.15, 0]], 0.035);
-        mesh('crown', head, crownGeometry, armorMat, [1, 1, 1], [0, 0.10, 0.025]);
+        part('crown', head, edgeMat, [
+            [new THREE.TorusGeometry(0.108, 0.013, 6, 28), [0, 0.095, 0], [Math.PI / 2, 0, 0], [1, 1.12, 1]],
+            ...[-1.1, -0.55, 0, 0.55, 1.1].map((a) => [
+                new THREE.ConeGeometry(0.018, a === 0 ? 0.2 : 0.13, 4), [Math.sin(a) * 0.113, a === 0 ? 0.185 : 0.155, Math.cos(a) * 0.126], [0.16 * Math.cos(a), 0, -0.16 * Math.sin(a)],
+            ]),
+        ]);
     }
 
+    // --- Limbs ---
     const limbs = {};
+    const thick = isBoss ? 1.16 : 1;
+    const shoulderX = isBoss ? 0.29 : 0.232;
     for (const [side, sign] of [['L', -1], ['R', 1]]) {
-        const leg = group(`hip-${side}`, body, sign * 0.155);
+        const leg = group(`hip-${side}`, body, sign * (isBoss ? 0.12 : 0.1));
         leg.rotation.order = 'ZXY';
-        mesh(`cuisses-${side}`, leg, plate, armorMat, [0.115, 0.28, 0.12], [0, -0.16, 0]);
+        part(`cuisses-${side}`, leg, armorMat, [
+            [turned([[0.075, 0.02], [0.096, -0.05], [0.094, -0.16], [0.074, -0.29], [0.07, -0.3]], 18), [0, 0, 0], null, [thick, 1, thick * 1.08]],
+        ]);
         const knee = group(`knee-${side}`, leg, 0, -0.34, 0);
-        mesh(`poleyn-${side}`, knee, round, edgeMat, [0.12, 0.12, 0.12], [0, -0.005, 0.025]);
-        mesh(`greave-${side}`, knee, plate, armorMat, [0.095, 0.26, 0.10], [0, -0.17, 0]);
+        part(`poleyn-${side}`, knee, edgeMat, [
+            [new THREE.SphereGeometry(0.076, 16, 10), [0, 0.0, 0.014], null, [thick * 0.96, thick * 0.92, thick]],
+            [new THREE.ConeGeometry(0.052, 0.05, 14), [0, 0.0, 0.088 * thick], [Math.PI / 2, 0, 0]],
+            [new THREE.CylinderGeometry(0.046, 0.046, 0.012, 12), [sign * 0.074 * thick, 0, 0], [0, 0, Math.PI / 2]],
+        ]);
+        part(`greave-${side}`, knee, armorMat, [
+            [turned([[0.06, -0.035], [0.071, -0.1], [0.064, -0.18], [0.048, -0.265], [0.056, -0.29]], 18), [0, 0, -0.004], null, [thick, 1, thick * 1.14]],
+        ]);
         const foot = group(`ankle-${side}`, knee, 0, -0.30, 0);
         foot.rotation.order = 'XZY';
-        mesh(`sabatons-${side}`, foot, box, darkMat, [0.21, 0.14, 0.32], [0, -0.015, 0.075]);
-        const arm = group(`shoulder-${side}`, upper, sign * (isBoss ? 0.415 : 0.36), 0.53, 0);
-        mesh(`pauldron-${side}`, arm, plate, armorMat, [isBoss ? 0.235 : 0.19, isBoss ? 0.21 : 0.16, 0.18], [sign * 0.025, -0.035, 0]);
-        mesh(`pauldron-lame-${side}`, arm, plate, edgeMat, [0.158, 0.095, 0.151], [sign * 0.025, -0.13, 0]);
-        mesh(`rerebrace-${side}`, arm, round, darkMat, [0.09, 0.23, 0.10], [0, -0.17, 0]);
+        part(`sabatons-${side}`, foot, armorMat, [
+            [new THREE.SphereGeometry(0.07, 14, 8), [0, -0.018, 0.0], null, [0.86 * thick, 0.88, 1.05]],
+            [new THREE.SphereGeometry(0.07, 14, 8), [0, -0.044, 0.085], null, [0.84 * thick, 0.56, 1.5]],
+            [new THREE.ConeGeometry(0.045, 0.12, 10), [0, -0.054, 0.2], [Math.PI / 2, 0, 0], [thick, 1, 0.56]],
+            [new THREE.BoxGeometry(0.095, 0.018, 0.27), [0, -0.077, 0.05]],
+        ]);
+
+        const arm = group(`shoulder-${side}`, upper, sign * shoulderX, 0.53, 0);
+        const big = isBoss ? (sign < 0 ? 1.42 : 1.22) : 1;
+        const cap = () => new THREE.SphereGeometry(0.115, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.55);
+        part(`pauldron-${side}`, arm, armorMat, [
+            [cap(), [sign * 0.018, -0.01, 0], [0, 0, -sign * 0.32], [big, big * 0.98, big * 1.04]],
+            [cap(), [sign * 0.036, -0.058, 0], [0, 0, -sign * 0.4], [big * 0.92, big * 0.84, big * 0.98]],
+            [cap(), [sign * 0.046, -0.104, 0], [0, 0, -sign * 0.46], [big * 0.82, big * 0.72, big * 0.88]],
+        ]);
+        part(`pauldron-lame-${side}`, arm, edgeMat, isBoss ? [
+            [new THREE.TorusGeometry(0.114, 0.009, 5, 24), [sign * 0.014, -0.028, 0], [Math.PI / 2, -sign * 0.32, 0], [big, big * 1.04, 1]],
+            ...[-0.5, 0.1, 0.7].slice(0, sign < 0 ? 3 : 1).map((a) => [
+                new THREE.ConeGeometry(0.024, 0.17, 6), [sign * (0.07 + 0.03 * Math.cos(a)), 0.12, Math.sin(a) * 0.1], [a * 0.55, 0, -sign * 0.6],
+            ]),
+        ] : [
+            [new THREE.TorusGeometry(0.114, 0.009, 5, 24), [sign * 0.014, -0.028, 0], [Math.PI / 2, -sign * 0.32, 0], [big, big * 1.04, 1]],
+        ]);
+        part(`rerebrace-${side}`, arm, darkMat, [
+            [turned([[0.05, 0.02], [0.062, -0.09], [0.056, -0.2], [0.046, -0.29]], 14), [0, 0, 0], null, [thick, 1, thick]],
+        ]);
         const elbow = group(`elbow-${side}`, arm, 0, -0.29, 0);
-        mesh(`couter-${side}`, elbow, round, edgeMat, [0.10, 0.105, 0.10]);
-        mesh(`vambrace-${side}`, elbow, plate, armorMat, [0.094, 0.21, 0.10], [0, -0.12, 0]);
-        mesh(`gauntlet-${side}`, elbow, box, darkMat, [0.15, 0.13, 0.15], [0, -0.255, 0]);
+        part(`couter-${side}`, elbow, edgeMat, [
+            [new THREE.SphereGeometry(0.058, 14, 10), [0, 0, -0.006], null, [thick, thick, thick]],
+            [new THREE.ConeGeometry(0.044, 0.05, 12), [sign * 0.056 * thick, 0, -0.01], [0, 0, -sign * Math.PI / 2]],
+        ]);
+        part(`vambrace-${side}`, elbow, armorMat, [
+            [turned([[0.05, -0.035], [0.057, -0.08], [0.046, -0.185], [0.062, -0.212], [0.058, -0.218]], 16), [0, 0, 0], null, [thick, 1, thick]],
+        ]);
+        // A closed fist around the grip rather than a mitten block.
+        part(`gauntlet-${side}`, elbow, darkMat, [
+            [new THREE.SphereGeometry(0.05, 12, 8), [0, -0.246, 0], null, [0.94 * thick, 0.86, thick]],
+            ...[0, 1, 2, 3].map((i) => [
+                new THREE.CapsuleGeometry(0.0145, 0.05, 3, 6), [sign * -0.012, -0.226 - i * 0.022, 0.04], [0, 0, Math.PI / 2], [thick, thick, thick],
+            ]),
+            [new THREE.CapsuleGeometry(0.016, 0.035, 3, 6), [sign * -0.046, -0.235, 0.014], [0.5, 0, 0.2]],
+        ]);
         limbs[`leg${side}`] = leg;
         limbs[`knee${side}`] = knee;
         limbs[`foot${side}`] = foot;
@@ -166,34 +279,59 @@ export function createKnight({ color = 0x4ade80, darkColor = 0x1a1d1f, scale = 1
         limbs[`elbow${side}`] = elbow;
     }
     const { legL, legR, armR, armL, elbowR, elbowL } = limbs;
-    const sword = group('sword', elbowR, 0, -0.27, 0);
-    mesh('grip', sword, round, darkMat, [0.031, 0.15, 0.031], [0, 0.025, 0]);
-    mesh('crossguard', sword, box, edgeMat, [0.27, 0.045, 0.075], [0, -0.055, 0]);
-    mesh('pommel', sword, round, edgeMat, [0.042, 0.058, 0.04], [0, 0.125, 0]);
-    const bladeGeometry = outline([[-0.042, -0.08], [-0.04, -0.70], [0, -0.94], [0.04, -0.70], [0.042, -0.08]], 0.023);
-    const blade = mesh('blade', sword, bladeGeometry, edgeMat, [1, 1, 1]);
-    mesh('blade-ridge', sword, box, armorMat, [0.014, 0.62, 0.034], [0, -0.4, 0]);
+
+    // --- Sword: an arming sword for the player, a runed greatsword for the Warden ---
+    const reach = isBoss ? 1.34 : 0.96;
+    const width = isBoss ? 0.078 : 0.044;
+    const sword = group('sword', elbowR, 0, -0.262, 0);
+    part('grip', sword, darkMat, [
+        [new THREE.CylinderGeometry(0.0165, 0.019, isBoss ? 0.26 : 0.17, 10), [0, isBoss ? 0.075 : 0.035, 0]],
+    ]);
+    part('crossguard', sword, edgeMat, [
+        [ribbon([[-0.16 * bulk, -0.085, 0], [-0.09, -0.058, 0], [0, -0.054, 0], [0.09, -0.058, 0], [0.16 * bulk, -0.085, 0]], 0.016)],
+        [new THREE.SphereGeometry(0.03, 12, 8), [0, -0.056, 0], null, [1, 0.8, 0.9]],
+        [new THREE.SphereGeometry(0.03, 12, 8), [0, isBoss ? 0.215 : 0.13, 0], null, [1, 1.05, 0.7]],
+    ]);
+    const blade = part('blade', sword, bladeMat, [[bladeShape(width, reach, isBoss), [0, 0, 0]]]);
+    const runeMat = new THREE.MeshBasicMaterial({ color: isBoss ? new THREE.Color(0xff4a14).multiplyScalar(1.6) : 0x5f6b74 });
+    part('blade-ridge', sword, runeMat, isBoss
+        ? Array.from({ length: 7 }, (_, i) => [new THREE.BoxGeometry(0.012, 0.075 - (i % 2) * 0.03, 0.03), [(i % 2 ? 1 : -1) * 0.008, -0.2 - i * 0.125, 0], [0, 0, (i % 2 ? 1 : -1) * 0.35]])
+        : [[new THREE.BoxGeometry(0.007, 0.56, 0.0215), [0, -0.38, 0]]]);
     // Weapon-trail anchors, children of the sword at the blade root and tip.
     const bladeBase = group('blade-base', sword, 0, -0.08, 0);
-    const bladeTip = group('blade-tip', sword, 0, -0.94, 0);
+    const bladeTip = group('blade-tip', sword, 0, -reach, 0);
 
-    const shield = group('shield', elbowL, -0.035, -0.14, 0.13);
-    const shieldGeometry = outline([[-0.26, 0.22], [0, 0.31], [0.26, 0.22], [0.22, -0.06], [0, -0.43], [-0.22, -0.06]], 0.045);
-    mesh('shield-rim', shield, shieldGeometry, edgeMat, [1, 1, 1]);
-    mesh('shield-face', shield, shieldGeometry, clothMat, [0.90, 0.90, 1], [0, 0, 0.032]);
-    const insignia = mesh('shield-insignia', shield, plate, edgeMat, [0.065, 0.30, 0.028], [0, 0.005, 0.068]);
-    insignia.rotation.z = 0.15;
+    // --- Shield: curved, with a beaten rim ---
+    const shield = group('shield', elbowL, -0.03, -0.14, isBoss ? 0.1 : 0.095);
+    const outline = isBoss
+        ? [[0, 0.3], [0.13, 0.22], [0.24, 0.26], [0.21, 0.02], [0.15, -0.2], [0, -0.42], [-0.15, -0.2], [-0.21, 0.02], [-0.24, 0.26], [-0.13, 0.22]]
+        : [[0, 0.3], [0.13, 0.285], [0.225, 0.24], [0.23, 0.08], [0.18, -0.14], [0, -0.42], [-0.18, -0.14], [-0.23, 0.08], [-0.225, 0.24], [-0.13, 0.285]];
+    part('shield-face', shield, isBoss ? armorMat : clothMat, [[shieldFace(outline), [0, 0, 0]]]);
+    part('shield-rim', shield, edgeMat, [
+        [shieldRim(outline)],
+        [new THREE.SphereGeometry(0.052, 14, 8), [0, 0.03, 0.045], null, [1, 1, 0.7]],
+        ...(isBoss
+            ? [[new THREE.ConeGeometry(0.03, 0.15, 8), [0, 0.03, 0.12], [Math.PI / 2, 0, 0]]]
+            : [[new THREE.BoxGeometry(0.02, 0.5, 0.012), [0, -0.03, 0.047]], [new THREE.BoxGeometry(0.33, 0.02, 0.012), [0, 0.1, 0.038]]]),
+    ]);
 
-    const cape = group('cape', upper, 0, 0.52, -0.19);
-    mesh('cape-upper', cape, box, clothMat, [0.49, 0.40, 0.018], [0, -0.20, -0.015]);
+    // --- Cape: a small cloth simulation pinned across the shoulders ---
+    const cape = group('cape', upper, 0, 0.545, -0.125);
+    part('cape-clasp', cape, edgeMat, [
+        [new THREE.SphereGeometry(0.026, 10, 8), [-shoulderX * 0.78, 0.02, 0.05]],
+        [new THREE.SphereGeometry(0.026, 10, 8), [shoulderX * 0.78, 0.02, 0.05]],
+    ]);
     const capeTip = group('cape-tip', cape, 0, -0.4, -0.015);
-    mesh('cape-hem', capeTip, box, clothMat, [0.53, 0.40, 0.018], [0, -0.20, 0]);
+    const cloth = createCape({ root, anchor: cape, material: capeMat, halfTop: shoulderX * 0.86, halfHem: isBoss ? 0.42 : 0.3, length: isBoss ? 1.12 : 0.98, scale });
 
-    const shadowMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false });
-    const blob = mesh('contact-shadow', root, new THREE.CircleGeometry(0.49, 16), shadowMat, [1, 1, 1], [0, 0.018, 0]);
+    const shadowMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false, map: blobTexture() });
+    const blob = new THREE.Mesh(new THREE.PlaneGeometry(1.25, 1.25), shadowMat);
+    blob.name = 'contact-shadow';
+    blob.position.set(0, 0.018, 0);
     blob.rotation.x = -Math.PI / 2;
-    if (isBoss) blob.scale.set(1.3, 1.85, 1); // cover the wide heavy stance
+    if (isBoss) blob.scale.set(1.3, 1.6, 1); // cover the wide heavy stance
     blob.castShadow = false;
+    root.add(blob);
     root.scale.setScalar(scale);
     // Heavier fighters compress deeper into swings and breathe slower.
     const weight = isBoss ? 1.35 : 1;
@@ -202,17 +340,64 @@ export function createKnight({ color = 0x4ade80, darkColor = 0x1a1d1f, scale = 1
     const widenZ = isBoss ? 0.035 : 0;      // ...and staggered further front to back
 
     const rig = {
-        root, spin, body, upper, head, torso, sword, shield, blade, blob, plume, visor,
+        root, spin, body, upper, head, torso, sword, shield, blade, blob, plume, visor, runes: runeMat, cloth,
         ...limbs, cape, capeTip, tabard, tabardTip, bladeTip, bladeBase,
         _prevState: 'idle',
-        _blend: 1,
-        _legBlend: 1,
+        _lastT: 0,
+        _ease: 1,
+        _easeTime: 0.12,
         _freeAmt: 0,
         _spinX: 0,
         _spinY: 0,
         _tgt: restPose(),
         _last: restPose(),
     };
+
+    /** Pose left over from the last transition; it decays to zero on top of the new pose. */
+    const offset = Object.fromEntries(POSE_KEYS.map((k) => [k, 0]));
+
+    /** A joint that chases its target with a little momentum. */
+    const spring = (stiffness, damping) => {
+        let x = null;
+        let vel = 0;
+        return (target, dt) => {
+            if (x === null || dt <= 0) { x ??= target; return x; }
+            const h = dt / 2;
+            for (let i = 0; i < 2; i++) {
+                vel += ((target - x) * stiffness - vel * damping) * h;
+                x += vel * h;
+            }
+            return x;
+        };
+    };
+    const lag = {
+        elbowR: spring(520, 30), elbowL: spring(420, 28), wrist: spring(620, 26),
+        headX: spring(300, 26), headY: spring(260, 24),
+    };
+    const capeBodies = [
+        { node: upper, offset: [0, 0.42, 0.02], radius: isBoss ? 0.225 : 0.19 },
+        { node: upper, offset: [0, 0.2, 0.01], radius: isBoss ? 0.2 : 0.17 },
+        { node: body, offset: [0, -0.04, 0], radius: isBoss ? 0.23 : 0.2 },
+        { node: limbs.kneeL, offset: [0, 0.12, 0], radius: 0.12 },
+        { node: limbs.kneeR, offset: [0, 0.12, 0], radius: 0.12 },
+        { node: limbs.kneeL, offset: [0, -0.12, 0], radius: 0.1 },
+        { node: limbs.kneeR, offset: [0, -0.12, 0], radius: 0.1 },
+    ];
+
+    /** Elbow fold for an attack: coiled in the chamber, straight through the strike. */
+    function attackElbows(opts) {
+        const type = opts.attackType || 0;
+        const thrust = type === 3 || type === 9;
+        const coil = thrust ? 1.5 : type === 7 || type === 2 || type === 4 ? 0.95 : 1.05;
+        const windup = clamp01(opts.windup || 0);
+        const p = clamp01(opts.progress || 0);
+        const recover = clamp01(opts.recover || 0);
+        const [restR, restL] = ELBOWS.idle;
+        const left = type === 6 ? (p > 0 ? 0.15 : 1.4) : type === 7 ? 0.6 : 1.1;
+        if (recover > 0) return [lerp(0.4, restR, recover), lerp(left, restL, recover)];
+        if (p > 0) return [lerp(coil, 0.06, easeOut(clamp01(p / 0.45))) + 0.34 * clamp01((p - 0.6) / 0.4), left];
+        return [lerp(restR, coil, windup > 0 ? easeOut(windup) : 1), left];
+    }
 
     // ---------------------------------------------------------------- pose helpers
 
@@ -227,29 +412,54 @@ export function createKnight({ color = 0x4ade80, darkColor = 0x1a1d1f, scale = 1
     function attackDefs(type, charge) {
         const down = 0.05 * weight;
         switch (type) {
-            case 1: // slash R→L: cocked out to the right, sweeps across to the left
+            case 0: // opening cut: high right, down and across to the low left
+                return {
+                    impact: 0.6,
+                    chamber: {
+                        armRX: -2.05, armRY: 0.98, armRZ: -0.35, swordX: -0.5, swordZ: 0.5, swordY: -0.1,
+                        upperX: -0.08, upperY: 0.62, upperZ: 0.1, headX: 0.02, headY: -0.34,
+                        bodyY: legH - down, bodyZ: -0.07, bodySide: 0.03,
+                        stepLX: -0.12, stepLZ: 0.1, stepRX: 0.13, stepRZ: -0.18, stepRY: 0.12,
+                        armLX: -0.95, armLY: 0.2, shieldY: 0.36,
+                    },
+                    peak: {
+                        armRX: -0.42, armRY: -1.12, armRZ: 0.2, swordX: 0.3, swordZ: -0.75, swordY: 0.15,
+                        upperX: 0.34, upperY: -0.66, upperZ: -0.1, headX: 0.06, headY: 0.36,
+                        bodyY: legH - 0.05 * weight, bodyZ: 0.14, bodySide: -0.03,
+                        stepLX: -0.11, stepLZ: 0.29, stepRX: 0.1, stepRZ: -0.12, stepRY: 0.1,
+                        armLX: -0.36, armLY: 0.42, armLZ: 0.2,
+                    },
+                    settle: {
+                        armRX: -0.36, armRY: -1.0, armRZ: 0.14, swordX: 0.1, swordZ: -0.6,
+                        upperX: 0.24, upperY: -0.44, upperZ: -0.05, headX: 0.03, headY: 0.22,
+                        bodyY: legH - 0.04, bodyZ: 0.08, bodySide: -0.02,
+                        stepLX: -0.1, stepLZ: 0.23, stepRX: 0.1, stepRZ: -0.11,
+                        armLX: -0.46, armLY: 0.36, armLZ: 0.12,
+                    },
+                };
+            case 1: // returning backhand: wound up on the left hip, opens out to the right
                 return {
                     impact: 0.62,
                     chamber: {
-                        armRX: -1.42, armRY: 1.22, armRZ: -0.22, swordX: -0.5, swordZ: 0.6, swordY: -0.15,
-                        upperX: 0.0, upperY: 0.56, upperZ: 0.05, headX: 0.02, headY: 0.24,
-                        bodyY: legH - down, bodyZ: -0.055, bodySide: 0.02,
-                        stepLX: -0.12, stepLZ: 0.1, stepRX: 0.12, stepRZ: -0.16, stepRY: 0.12,
-                        armLX: -0.68, armLY: 0.36, shieldY: 0.46,
+                        armRX: -0.78, armRY: -1.3, armRZ: 0.05, swordX: -0.1, swordZ: -0.7, swordY: 0.1,
+                        upperX: 0.18, upperY: -0.7, upperZ: -0.06, headX: 0.02, headY: 0.4,
+                        bodyY: legH - down, bodyZ: -0.045, bodySide: -0.03,
+                        stepLX: -0.12, stepLZ: 0.2, stepRX: 0.12, stepRZ: -0.13, stepLY: 0.1,
+                        armLX: -0.42, armLY: 0.34, armLZ: 0.2, shieldY: 0.5,
                     },
                     peak: {
-                        armRX: -0.5, armRY: -1.28, armRZ: 0.16, swordX: 0.15, swordZ: -0.9, swordY: 0.12,
-                        upperX: 0.2, upperY: -0.6, upperZ: -0.04, headX: 0.1, headY: -0.22,
-                        bodyY: legH - 0.02, bodyZ: 0.12, bodySide: -0.01,
-                        stepLX: -0.1, stepLZ: 0.26, stepRX: 0.1, stepRZ: -0.12,
-                        armLX: -0.46, armLY: 0.22,
+                        armRX: -1.24, armRY: 1.16, armRZ: -0.1, swordX: 0.1, swordZ: 0.95, swordY: -0.12,
+                        upperX: 0.1, upperY: 0.6, upperZ: 0.07, headX: 0.04, headY: -0.32,
+                        bodyY: legH - 0.02, bodyZ: 0.12, bodySide: 0.03,
+                        stepLX: -0.1, stepLZ: 0.12, stepRX: 0.11, stepRZ: 0.12, stepRY: 0.1,
+                        armLX: -0.8, armLY: 0.1,
                     },
                     settle: {
-                        armRX: -0.72, armRY: -1.0, armRZ: 0.05, swordX: -0.02, swordZ: -0.55,
-                        upperX: 0.14, upperY: -0.36, upperZ: -0.02, headX: 0.05, headY: -0.12,
-                        bodyY: legH - 0.03, bodyZ: 0.06,
-                        stepLX: -0.1, stepLZ: 0.2, stepRX: 0.1, stepRZ: -0.11,
-                        armLX: -0.5, armLY: 0.28,
+                        armRX: -0.92, armRY: 1.0, armRZ: -0.12, swordX: 0, swordZ: 0.7,
+                        upperX: 0.08, upperY: 0.42, upperZ: 0.04, headX: 0.02, headY: -0.2,
+                        bodyY: legH - 0.03, bodyZ: 0.06, bodySide: 0.02,
+                        stepLX: -0.1, stepLZ: 0.1, stepRX: 0.11, stepRZ: 0.06,
+                        armLX: -0.7, armLY: 0.2,
                     },
                 };
             case 2: // overhead smash
@@ -778,18 +988,18 @@ export function createKnight({ color = 0x4ade80, darkColor = 0x1a1d1f, scale = 1
         const tremble = Math.sin(t * 6.2 * tempo) * 0.014 * roar;
         tgt.bodyY = legH - 0.19 * gather * (1 - release) - 0.045 * roar;
         tgt.bodyZ = -0.06 * gather * (1 - release);
-        tgt.upperX = 0.34 * gather * (1 - release) - 0.42 * roar + tremble;
+        tgt.upperX = 0.34 * gather * (1 - release) - 0.3 * roar + tremble;
         tgt.upperY = 0.1 * gather * (1 - release);
         tgt.upperZ = tremble * 0.6;
-        tgt.headX = 0.2 * gather * (1 - release) - 0.55 * roar + tremble;
-        tgt.armRX = -0.34 - 1.0 * roar - 0.35 * gather * (1 - release);
-        tgt.armRY = 0.9 * roar;
-        tgt.armRZ = -0.14 - 0.55 * roar;
+        tgt.headX = 0.2 * gather * (1 - release) - 0.3 * roar + tremble;
+        tgt.armRX = -0.34 - 0.2 * roar - 0.35 * gather * (1 - release);
+        tgt.armRY = 0.2 * roar;
+        tgt.armRZ = -0.14 + 1.15 * roar;
         tgt.swordX = -0.34 - 0.5 * roar;
         tgt.swordZ = 0.3 * roar;
-        tgt.armLX = -0.54 - 1.0 * roar;
-        tgt.armLY = 0.32 - 0.72 * roar;
-        tgt.armLZ = 0.08 + 0.5 * roar;
+        tgt.armLX = -0.54 + 0.1 * roar;
+        tgt.armLY = 0.32 - 0.3 * roar;
+        tgt.armLZ = 0.08 - 1.0 * roar;
         tgt.shieldY = 0.42 - 0.2 * roar;
         tgt.stepLX = -0.105 - 0.06 * roar;
         tgt.stepRX = 0.105 + 0.06 * roar;
@@ -958,6 +1168,26 @@ export function createKnight({ color = 0x4ade80, darkColor = 0x1a1d1f, scale = 1
         }
     }
 
+    const tipAt = new THREE.Vector3();
+    const hiltAt = new THREE.Vector3();
+    const inverseRoot = new THREE.Matrix4();
+    /** Turns the wrist just enough to keep the point above the paving. */
+    function keepBladeAboveFloor() {
+        for (let i = 0; i < 3; i++) {
+            bladeTip.updateWorldMatrix(true, false);
+            inverseRoot.copy(root.matrixWorld).invert();
+            bladeTip.getWorldPosition(tipAt).applyMatrix4(inverseRoot);
+            const low = 0.03 - tipAt.y;
+            if (low <= 0) return;
+            sword.getWorldPosition(hiltAt).applyMatrix4(inverseRoot);
+            const flat = Math.hypot(tipAt.x - hiltAt.x, tipAt.z - hiltAt.z);
+            const turn = Math.min(0.5, low / Math.max(0.35, flat) + 0.02);
+            sword.rotation.x -= turn;
+            bladeTip.updateWorldMatrix(true, false);
+            if (bladeTip.getWorldPosition(tipAt).applyMatrix4(inverseRoot).y < 0.03 - low) sword.rotation.x += turn * 2;
+        }
+    }
+
     // ---------------------------------------------------------------- frame
 
     rig.pose = function pose(state, t, dt, opts = {}) {
@@ -1016,31 +1246,27 @@ export function createKnight({ color = 0x4ade80, darkColor = 0x1a1d1f, scale = 1
         // Heavy fighters settle deeper into the ground in every grounded state.
         if (isBoss && !TUCK_STATES.has(state)) tgt.bodyY -= 0.075;
 
-        // Crossfade from the last applied pose on soft transitions.
-        if (state !== rig._prevState) {
-            const hard = HARD_STATES.has(state) || HARD_STATES.has(rig._prevState);
+        // A new state, or the same state started again (the next swing of a chain).
+        const restarted = t < rig._lastT - 1e-4 && (state === 'attack' || state === 'stagger' || state === 'roll');
+        rig._lastT = t;
+        if (state !== rig._prevState || restarted) {
+            rig._easeTime = HARD_STATES.has(state) || HARD_STATES.has(rig._prevState) ? 0.13 : 0.2;
             rig._prevState = state;
-            rig._blend = hard ? 1 : 0;
-            if (hard) rig._legBlend = 0;
-        }
-
-        if (rig._blend < 1) {
-            rig._blend = Math.min(1, rig._blend + dtSafe / 0.1);
-            const b = easeInOut(rig._blend);
+            rig._ease = 0;
             for (let i = 0; i < POSE_KEYS.length; i++) {
                 const k = POSE_KEYS[i];
-                tgt[k] = lerp(last[k], tgt[k], b);
+                offset[k] = last[k] - tgt[k];
             }
+            // Whole turns are not a difference: a finished somersault or spin starts from zero.
+            offset.spinX -= Math.round(offset.spinX / (Math.PI * 2)) * Math.PI * 2;
+            offset.spinY -= Math.round(offset.spinY / (Math.PI * 2)) * Math.PI * 2;
+            offset.pivot = 0;
+            offset.freeLegs = 0;
         }
-
-        // Feet glide into a new stance even when the pose itself snaps hard.
-        if (rig._legBlend < 1) {
-            rig._legBlend = Math.min(1, rig._legBlend + dtSafe / 0.12);
-            const b = easeOut(rig._legBlend);
-            for (let i = 0; i < STEP_KEYS.length; i++) {
-                const k = STEP_KEYS[i];
-                tgt[k] = lerp(last[k], tgt[k], b);
-            }
+        if (rig._ease < 1) {
+            rig._ease = Math.min(1, rig._ease + dtSafe / rig._easeTime);
+            const left = 1 - easeInOut(rig._ease);
+            for (let i = 0; i < POSE_KEYS.length; i++) tgt[POSE_KEYS[i]] += offset[POSE_KEYS[i]] * left;
         }
 
         // Fold the leg chain in and out of tuck states without snapping the joints.
@@ -1052,12 +1278,29 @@ export function createKnight({ color = 0x4ade80, darkColor = 0x1a1d1f, scale = 1
         body.position.set(tgt.bodySide, tgt.bodyY - tgt.pivot, tgt.bodyZ);
         body.rotation.x = tgt.bodyX;
         upper.rotation.set(tgt.upperX, tgt.upperY, tgt.upperZ);
-        head.rotation.set(tgt.headX, tgt.headY, tgt.headZ);
+        head.rotation.set(lag.headX(tgt.headX, dtSafe), lag.headY(tgt.headY, dtSafe), tgt.headZ);
         applyLegs();
+        let [foldR, foldL] = state === 'attack' ? attackElbows(opts) : ELBOWS[state] || ELBOWS.idle;
+        if (state === 'run') {
+            const pump = Math.sin(gaitPhase) * 0.32 * clamp01((opts.moveSpeed || 0) / 5);
+            foldR -= pump;
+            foldL += pump;
+        } else if (state === 'heal') {
+            const p = progress;
+            foldR = lerp(ELBOWS.idle[0], 1.95, p < 0.15 ? p / 0.15 : p < 0.75 ? 1 : 1 - (p - 0.75) / 0.25);
+        }
+        const bendR = lag.elbowR(foldR, dtSafe);
+        const bendL = lag.elbowL(foldL, dtSafe);
+        // Folding pulls the hand in; shoulder and wrist share the angle so the blade line holds.
         armR.rotation.set(tgt.armRX, tgt.armRY, tgt.armRZ);
         armL.rotation.set(tgt.armLX, tgt.armLY, tgt.armLZ);
-        sword.rotation.set(tgt.swordX, tgt.swordY, tgt.swordZ);
-        shield.rotation.set(tgt.shieldX, tgt.shieldY, tgt.shieldZ);
+        elbowR.rotation.x = -bendR;
+        elbowL.rotation.x = -bendL * 0.62;
+        elbowL.rotation.y = bendL * 0.34;
+        const drag = lag.wrist(tgt.swordX, dtSafe) - tgt.swordX;
+        sword.rotation.set(tgt.swordX + bendR * 0.9 + clamp(drag, -0.35, 0.35) * 0.6, tgt.swordY, tgt.swordZ);
+        if (state !== 'roll' && state !== 'dead' && state !== 'knockdown') keepBladeAboveFloor();
+        shield.rotation.set(tgt.shieldX + bendL * 0.6, tgt.shieldY - bendL * 0.15, tgt.shieldZ);
         blob.material.opacity = clamp01(tgt.blobOp);
 
         // Secondary motion: plume, cape and tabard trail the torso, the tumble and any yaw spin.
@@ -1073,6 +1316,8 @@ export function createKnight({ color = 0x4ade80, darkColor = 0x1a1d1f, scale = 1
         capeTip.rotation.y = -tgt.upperY * 0.55 + tgt.capeY + yawLag + Math.sin(t * 2.2 + 1.1) * 0.045;
         tabardTip.rotation.x = tgt.upperX * 0.4 + (tgt.bodyY - legH) * 1.5 + tgt.tabX + tumbleLag * 0.35 + Math.sin(t * 3.1 + 1.2) * 0.04;
         tabardTip.rotation.y = -tgt.upperY * 0.35 + tgt.tabY - yawLag * 0.6;
+        tabard.rotation.x = Math.max(-0.5, -tgt.upperX * 0.8 - 0.05);
+        cloth.update(dtSafe, capeBodies);
 
         // Remember for the next crossfade.
         for (let i = 0; i < POSE_KEYS.length; i++) {

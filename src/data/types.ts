@@ -44,6 +44,9 @@ export interface Project {
   video?: { id: string; title: L }
 }
 
+/** Areas of work shown in the introduction: the project disciplines plus the job roles. */
+export type Focus = Discipline | 'qa' | 'ent'
+
 export interface SkillCategory {
   name: L
   discipline: Discipline | 'core'
@@ -56,6 +59,16 @@ export interface ExperienceItem {
   description: L
   date: L
   logo: string
+  /** Sharper file for the big picture on the site; the PDF keeps `logo`, which reads on white paper. */
+  logoLarge?: string
+  /** Colour behind the logo, to match its own background. White when missing. */
+  logoBg?: string
+  /** Scales the logo inside its picture area. */
+  logoZoom?: number
+  /** The icon at the top of the page that jumps to this job. */
+  focus?: Focus
+  /** Shows the role as the current one. */
+  current?: boolean
   href?: string
   /** Ids into data/projects.ts, shown as links that jump to the project and open it. */
   projects?: string[]

@@ -1,4 +1,5 @@
 import { useI18n } from '../i18n/LanguageContext'
+import { MentionText } from '../components/MentionText'
 import { profile } from '../data/profile'
 
 export function About() {
@@ -9,7 +10,7 @@ export function About() {
       <div className="mx-auto w-full max-w-[1280px] px-4 sm:px-6 py-14 md:py-20">
         <div className="section-head">
           <span className="section-num">01</span>
-          <h2 className="section-title">{t('about_title')}</h2>
+          <h2 key={lang} className="section-title">{t('about_title')}</h2>
         </div>
         <p className="section-subtitle">{t('about_subtitle')}</p>
 
@@ -42,10 +43,9 @@ export function About() {
                       <div>
                         <strong>{t(block.labelKey)}</strong>
                       </div>
-                      <p
-                        className="mt-1 text-ink2"
-                        dangerouslySetInnerHTML={{ __html: block.text[lang] }}
-                      />
+                      <p className="mt-1 text-ink2">
+                        <MentionText text={block.text[lang]} />
+                      </p>
                     </div>
                   </div>
                 ))}
@@ -74,7 +74,7 @@ export function About() {
                 {t('about_disciplines')}
               </div>
               <div className="flex flex-wrap gap-2">
-                {profile.disciplines.map((d) => (
+                {profile.topics.map((d) => (
                   <span key={d.id} className={`tag tag-${d.id}`}>
                     {d.label[lang]}
                   </span>

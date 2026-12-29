@@ -13,13 +13,13 @@ interface SectionProps {
 }
 
 export function Section({ id, num, titleKey, subtitleKey, children, className = '' }: SectionProps) {
-  const { t } = useI18n()
+  const { t, lang } = useI18n()
   return (
     <section id={id} className={`reveal ${className}`}>
       <div className="mx-auto w-full max-w-[1280px] px-4 sm:px-6 py-14 md:py-20">
         <div className="section-head">
           <span className="section-num">{num}</span>
-          <h2 className="section-title">{t(titleKey)}</h2>
+          <h2 key={lang} className="section-title">{t(titleKey)}</h2>
         </div>
         <p className="section-subtitle">{t(subtitleKey)}</p>
         {children}
