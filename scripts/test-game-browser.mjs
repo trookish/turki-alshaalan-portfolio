@@ -64,6 +64,16 @@ try {
 
   // Begin the fight: the boss cinematic must play, then give way to a skip.
   await evaluate(`document.querySelector('.game-intro .game-primary').click()`)
+  assert.ok(await evaluate(`!!document.querySelector('.game-intro')`), 'The game must wait for a name')
+  // Never report the test's own player.
+  await evaluate(`(() => {
+    const real = window.fetch
+    window.fetch = (url, init) => init?.method === 'POST' ? Promise.resolve(new Response('{"success":true}')) : real(url, init)
+    const input = document.querySelector('#game-player-name')
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'Test')
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  })()`)
+  await evaluate(`document.querySelector('.game-intro .game-primary').click()`)
   await until(`!document.querySelector('.game-intro')`)
   await sleep(1500)
   assert.ok(await evaluate(`(document.querySelector('.cine-line')?.textContent || '').length > 0`), 'The boss cinematic must open the encounter')

@@ -3,6 +3,7 @@ import { useI18n } from '../i18n/LanguageContext'
 import { useOverlay } from '../ui/OverlayContext'
 import { Section } from '../components/Section'
 import { profile } from '../data/profile'
+import { sendMessage } from '../lib/sendMail'
 import { DownloadIcon } from '../components/icons'
 
 type Status = 'idle' | 'sending' | 'ok' | 'err'
@@ -76,40 +77,7 @@ function Icon({ name }: { name: Item['icon'] }) {
   }
 }
 
-/** The free form service can take about a minute, so wait well past that before giving up. */
-const SEND_TIMEOUT_MS = 120_000
 const SLOW_AFTER_MS = 6_000
-
-interface Message {
-  name: string
-  email: string
-  subject: string
-  message: string
-}
-
-/**
- * The visitor's subject is the email's subject, and their message is its text.
- * Neither route needs a secret in this page.
- */
-async function sendMessage(msg: Message) {
-  const own = profile.contactEndpoint
-  const res = await fetch(own || `https://formsubmit.co/ajax/${encodeURIComponent(profile.email)}`, {
-    method: 'POST',
-    signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
-    // Lets a message finish sending if the visitor leaves early.
-    keepalive: true,
-    // Google Apps Script accepts plain text only, because it cannot answer a browser's pre-check for JSON.
-    headers: own ? { 'Content-Type': 'text/plain;charset=utf-8' } : { 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify(
-      own
-        ? msg
-        : { _subject: msg.subject, _replyto: msg.email, _template: 'basic', message: `${msg.message}\n\n${msg.name}\n${msg.email}` },
-    ),
-  })
-  const data = (await res.json().catch(() => ({}))) as { success?: string | boolean; message?: string }
-  if (!res.ok) throw new Error(`HTTP ${res.status}`)
-  if (String(data.success) !== 'true') throw new Error(data.message || '')
-}
 
 function buildMailto(name: string, email: string, subject: string, message: string) {
   const body = [

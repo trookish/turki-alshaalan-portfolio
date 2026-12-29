@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useI18n } from '../../i18n/LanguageContext'
 import { useOverlay } from '../../ui/OverlayContext'
 import { useSound } from '../sound/SoundProvider'
 import type { Difficulty, GameHandle } from './runtime'
+import { cleanName, loadPlayerName, NAME_MAX, reportPlayer } from './player'
 import './game.css'
 
 type ControlMode = 'desktop' | 'mobile'
@@ -40,6 +41,9 @@ export function GameModal() {
   const [error, setError] = useState<string | null>(null)
   const [difficulty, setDifficultyState] = useState<Difficulty>(loadDifficulty)
   const difficultyRef = useRef(difficulty)
+  const [playerName, setPlayerName] = useState(loadPlayerName)
+  const [nameMissing, setNameMissing] = useState(false)
+  const nameRef = useRef<HTMLInputElement>(null)
   const [flaskTable, setFlaskTable] = useState<Partial<Record<Difficulty, number>>>({})
 
   const chooseDifficulty = (next: Difficulty) => {
@@ -52,6 +56,21 @@ export function GameModal() {
       // Not persisted; the choice still applies to this session.
     }
     gameHandleRef.current?.setDifficulty(next)
+  }
+
+  const begin = (e: FormEvent) => {
+    e.preventDefault()
+    const name = cleanName(playerName)
+    if (!name) {
+      setNameMissing(true)
+      nameRef.current?.focus()
+      return
+    }
+    setPlayerName(name)
+    reportPlayer(name, difficulty)
+    gameHandleRef.current?.begin()
+    setStarted(true)
+    canvasRef.current?.focus()
   }
 
   const flasks = flaskTable[difficulty]
@@ -71,7 +90,7 @@ export function GameModal() {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setGameOpen(false)
       if (e.key !== 'Tab') return
-      const items = Array.from(dialogRef.current?.querySelectorAll<HTMLElement>('button:not(:disabled), canvas') ?? [])
+      const items = Array.from(dialogRef.current?.querySelectorAll<HTMLElement>('button:not(:disabled), input, canvas') ?? [])
         .filter((el) => el.getClientRects().length > 0)
       const current = items.indexOf(document.activeElement as HTMLElement)
       const next = (current + (e.shiftKey ? -1 : 1) + items.length) % items.length
@@ -215,11 +234,32 @@ export function GameModal() {
                   <li>{t('game_tip_parry')}</li>
                   <li>{t('game_tip_stamina')}</li>
                 </ul>
-                <button type="button" className="game-primary" onClick={() => {
-                  gameHandleRef.current?.begin()
-                  setStarted(true)
-                  canvasRef.current?.focus()
-                }}>{t('game_begin')}</button>
+                <form className="game-name" onSubmit={begin} noValidate>
+                  <label htmlFor="game-player-name">{t('game_name')}</label>
+                  <input
+                    ref={nameRef}
+                    id="game-player-name"
+                    type="text"
+                    dir="auto"
+                    autoComplete="name"
+                    enterKeyHint="go"
+                    required
+                    maxLength={NAME_MAX}
+                    // A phone's keyboard would cover the screen before anyone has read it.
+                    autoFocus={mode === 'desktop'}
+                    value={playerName}
+                    placeholder={t('contact_ph_name')}
+                    aria-invalid={nameMissing}
+                    aria-describedby="game-name-note"
+                    onChange={(e) => { setPlayerName(e.target.value); setNameMissing(false) }}
+                    // Typing must not reach the game's own keys. Escape and Tab still work the window.
+                    onKeyDown={(e) => { if (e.key !== 'Escape' && e.key !== 'Tab') e.stopPropagation() }}
+                  />
+                  <p id="game-name-note" className={nameMissing ? 'bad' : undefined} role={nameMissing ? 'alert' : undefined}>
+                    {t(nameMissing ? 'game_name_missing' : 'game_name_note')}
+                  </p>
+                  <button type="submit" className="game-primary">{t('game_begin')}</button>
+                </form>
                 <p className="game-orientation">{t(mode === 'mobile' ? 'game_touch_hint' : 'game_keyboard_hint')}</p>
               </div>
             </div>

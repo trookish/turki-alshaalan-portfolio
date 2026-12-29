@@ -85,6 +85,26 @@
   font: 12px var(--font-mono); letter-spacing: .12em; cursor: pointer; touch-action: manipulation;
 }
 .game-orientation { margin: 10px 0 0; font-size: 10px; line-height: 1.7; color: #979c9d; }
+/* The page turns text selection off for combat; the name field needs it back. */
+.game-name label { display: block; margin-bottom: 8px; font-size: 10px; letter-spacing: .2em; color: var(--game-gold); }
+.game-name input {
+  width: 100%; min-height: 46px; padding: 8px 14px; text-align: center;
+  color: #f4e9d0; background: #0a0e12; border: 1px solid #a38b5480; border-radius: 10px;
+  font: 16px var(--font-mono); user-select: text; -webkit-user-select: text;
+}
+.game-name input::placeholder { color: #7f827c; }
+.game-name input:focus { outline: 2px solid var(--game-gold); outline-offset: 1px; }
+.game-name input[aria-invalid='true'] { border-color: #d0583f; }
+.game-name p { margin: 7px 0 12px; font-size: 11px; line-height: 1.5; color: #979c9d; }
+.game-name p.bad { color: #f0957e; }
+/* Side by side where there is room, so the button stays in view on short screens. */
+@media (min-width: 620px) {
+  .game-name { display: grid; grid-template-columns: 1fr auto; column-gap: 10px; }
+  .game-name label, .game-name p { grid-column: 1 / -1; }
+  .game-name p { order: 1; margin-bottom: 0; }
+  .game-name .game-primary { width: auto; }
+}
+html[dir='rtl'] .game-name label { letter-spacing: 0; font-size: 12px; }
 /* HUD: labeled resources and an unobstructed middle of the arena. */
 .souls-game .game-hud { position: absolute; inset: 0; z-index: 4; pointer-events: none; font-family: var(--font-mono); }
 .souls-game .game-hud::before { content: ''; position: absolute; inset: 0; background: radial-gradient(ellipse at center, transparent 48%, #0004); pointer-events: none; }
