@@ -66,6 +66,12 @@ function localMove(vel, heading) {
     return _local;
 }
 
+/**
+ * Pose hint only: 0..1 over the last `lead` seconds before a swing goes live, so the blade is already
+ * travelling when its first hit can register.
+ */
+function strikeLead(timeLeft, lead) { return clamp01(1 - timeLeft / lead); }
+
 export const COMBAT_TUNING = Object.freeze({
     // Player movement / defense
     ROLL_COST: 26,
@@ -837,7 +843,8 @@ export class Player {
     pose(dt) {
         const atk = this.currentAttack;
         if (this.state === 'attack' && atk) {
-            const windupP = Math.min(1, this.stateTime / Math.max(atk.windup, 0.001));
+            // A held heavy reaches its chamber once and stays there, however long the charge runs.
+            const windupP = Math.min(1, this.stateTime / Math.max(atk.heavy ? Math.min(atk.windup, COMBAT_TUNING.HEAVY_CHAMBER) : atk.windup, 0.001));
             const swingP = clamp01((this.stateTime - atk.windup) / atk.active);
             const recoverP = clamp01((this.stateTime - atk.windup - atk.active) / atk.recover);
             this.rig.pose('attack', this.stateTime, dt, {
@@ -845,6 +852,7 @@ export class Player {
                 windup: this.stateTime < atk.windup ? windupP : 0,
                 progress: swingP,
                 recover: recoverP,
+                early: atk.heavy && this.heavyHeld ? 0 : strikeLead(atk.windup - this.stateTime, 0.075),
                 hold: 0,
                 charge: (atk.heavy || atk.charged) ? clamp01(this.chargeTime / COMBAT_TUNING.HEAVY_CHARGE_MAX) : 0,
                 air: 0,
@@ -854,6 +862,11 @@ export class Player {
         if (this.state === 'run') {
             const local = localMove(this.vel, this.heading);
             this.rig.pose('run', this.stateTime, dt, { moveSpeed: this.moveSpeed, moveX: local.x, moveZ: local.z });
+            return;
+        }
+        if (this.state === 'block') {
+            const local = localMove(this.vel, this.heading);
+            this.rig.pose('block', this.stateTime, dt, { moveSpeed: this.moveSpeed, moveX: local.x, moveZ: local.z });
             return;
         }
         if (this.state === 'heal') {
@@ -1853,6 +1866,9 @@ export class Boss {
             const airborne = atk.leap && this.stateTime < swingStart + atk.active;
             this.rig.pose('attack', this.stateTime, dt, {
                 attackType: atk.type,
+                move: atk.name,
+                early: atk.leap ? 0 : strikeLead(swingStart - this.stateTime, atk.aoe ? 0.13 : 0.11),
+                land: Boolean(atk.aoe && !atk.leap),
                 windup: this.stateTime < chamber ? windupP : 0,
                 progress: swingP,
                 recover: recoverP,

@@ -1,89 +1,68 @@
 /**
  * Souls-like Battle Game - Knight Rig
- * Procedural plate-armoured knight (geometry and cloth live in armor.js). Hierarchy:
- *   root → spin (somersault / spin-slash yaw) → body (hips) → legs + upper (torso/head/arms)
+ * Procedural plate-armoured knight (geometry and cloth live in armor.js, poses in moves.js). Hierarchy:
+ *   root → spin (somersault / spin-slash yaw) → body (hip position) → pelvis (legs) + upper (torso/head/arms)
  *
- * Every state pose is rebuilt from `restPose()` (the combat-ready guard) so no channel leaks
- * between states. Legs run through a two-link foot IK while a state is grounded; tuck states
- * (roll, knockdown, kneel, leap, death) fold hip → knee → foot directly, and the two leg
- * solutions are blended so entering or leaving a tuck never teleports the feet.
- * Weight transfer comes from step targets and hip travel, not raw hip rotations.
- *
- * Motion has three layers: the keyed pose, inertialised transitions (the difference to the last
- * pose decays, so a cancel responds at once and still flows), and springs on elbows, wrists,
- * neck and cape that trail behind the keyed joints.
+ * A frame is built in layers:
+ *   1. a keyed pose for the state; attacks play hips first, then shoulders, arm and blade;
+ *   2. the difference to the last pose, which decays, so a cancel answers at once and still flows;
+ *   3. momentum from how the root really moves (lean, bank, flinch) and springs on blade, head and cloth;
+ *   4. the joints: hands and feet are placed by two-bone solvers. Feet are planted in the world and step when
+ *      the stance leaves them behind; tuck states (roll, knockdown, kneel, leap, death) fold the legs directly.
  */
 import * as THREE from 'three';
 import {
     blobTexture, bladeShape, clothTexture, createCape, cuirass, drape, fuse, plateCurve, ribbon,
     shieldFace, shieldRim, steelMaps, turned, withRim,
 } from './armor.js';
+import { attackKeys, BOSS, GROUPS, HERO, POSE_KEYS, STAND as legH } from './moves.js';
 
-const legH = 0.695;      // hip height of a fully standing rig
 const torsoH = 0.62;
 const headH = 0.3;
 const thigh = 0.34;
 const shin = 0.30;
-const ankleY = 0.09;     // resting ankle height (the IK target that puts a sole on the floor)
+const upperArm = 0.29;
+const foreArm = 0.262;   // elbow to the middle of the grip
+const ankleY = 0.09;     // resting ankle height (puts a sole on the floor)
 const maxReach = 0.6395;
-const rollPivot = 0.78;  // somersault centre: near the middle of the tucked body so the tumble
-                         // stays compact (hips orbit ~0.1 m, the head sweeps the ball radius)
-const freeGlide = 0.13;  // seconds to fold the legs into / out of a direct chain
+const freeGlide = 0.12;  // seconds to fold the legs into / out of a direct chain
 
 function clamp01(x) { return x < 0 ? 0 : x > 1 ? 1 : x; }
 function clamp(x, a, b) { return x < a ? a : x > b ? b : x; }
 function easeOut(x) { return 1 - (1 - x) * (1 - x); }
 function easeInOut(x) { return x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2; }
 function easeOutCubic(x) { return 1 - Math.pow(1 - x, 3); }
-function easeInOutCubic(x) { return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2; }
+function easeInOutSine(x) { return 0.5 - 0.5 * Math.cos(Math.PI * x); }
 function lerp(a, b, t) { return a + (b - a) * t; }
 function approach(x, target, step) { return x < target ? Math.min(target, x + step) : Math.max(target, x - step); }
+function wrapAngle(x) { return x - Math.round(x / (Math.PI * 2)) * Math.PI * 2; }
 
 // States whose first frames matter for gameplay: the previous pose lets go faster.
-const HARD_STATES = new Set(['attack', 'roll', 'dead', 'parry', 'guardbroken', 'backstep', 'knockdown', 'stanceBreak', 'roar']);
-// States that fold the leg chain directly instead of running the foot IK.
-const TUCK_STATES = new Set(['roll', 'knockdown', 'stanceBreak', 'dead']);
+const HARD_STATES = new Set(['attack', 'dead', 'guardbroken', 'knockdown', 'stanceBreak', 'roar', 'stagger']);
+const QUICK = new Set(['roll', 'backstep', 'parry']);
+const STRIKE = ['chamber', 'contact', 'follow', 'settle'];
+const TURNS = ['spinX', 'spinY', 'bladeY', 'bladeX', 'bladeZ'];
+const FOOT_KEYS = ['stepLX', 'stepLZ', 'stepRX', 'stepRZ', 'liftL', 'liftR', 'toeL', 'toeR'];
 
-const POSE_KEYS = [
-    'spinX', 'spinY', 'pivot',
-    'bodyX', 'bodyY', 'bodyZ', 'bodySide',
-    'upperX', 'upperY', 'upperZ',
-    'headX', 'headY', 'headZ',
-    'legLX', 'legRX', 'kneeFL', 'kneeFR', 'ankleFL', 'ankleFR', 'freeLegs',
-    'stepLX', 'stepLY', 'stepLZ', 'stepRX', 'stepRY', 'stepRZ',
-    'armRX', 'armRY', 'armRZ',
-    'armLX', 'armLY', 'armLZ',
-    'swordX', 'swordY', 'swordZ',
-    'shieldX', 'shieldY', 'shieldZ',
-    'capeX', 'capeY', 'tabX', 'tabY',
-    'blobOp',
-];
+/** A value that chases its target with a little momentum. */
+class Spring {
+    constructor(stiffness, damping) {
+        this.k = stiffness;
+        this.c = damping;
+        this.x = null;
+        this.v = 0;
+    }
 
-/** Combat-ready guard stance (ER knight): shield half raised, sword low and ready. */
-const GUARD = {
-    spinX: 0, spinY: 0, pivot: 0,
-    bodyX: 0, bodyY: legH - 0.02, bodyZ: 0, bodySide: 0,
-    upperX: 0.06, upperY: 0.04, upperZ: 0,
-    headX: -0.03, headY: 0, headZ: 0,
-    legLX: 0, legRX: 0, kneeFL: 1.0, kneeFR: 1.0, ankleFL: 0, ankleFR: 0, freeLegs: 0,
-    stepLX: -0.105, stepLY: ankleY, stepLZ: 0.105,
-    stepRX: 0.105, stepRY: ankleY, stepRZ: -0.105,
-    armRX: -0.34, armRY: 0.18, armRZ: -0.14,
-    armLX: -0.54, armLY: 0.32, armLZ: 0.08,
-    swordX: -0.34, swordY: 0, swordZ: 0.12,
-    shieldX: -0.06, shieldY: 0.42, shieldZ: 0,
-    capeX: 0, capeY: 0, tabX: 0, tabY: 0,
-    blobOp: 0.42,
-};
-
-function restPose() { return { ...GUARD }; }
-
-/** How far each elbow folds (right, left) per state; attacks compute their own. */
-const ELBOWS = {
-    idle: [0.62, 0.95], run: [0.85, 1.0], roll: [1.55, 1.7], backstep: [0.75, 1.2], knockdown: [0.35, 0.4],
-    stanceBreak: [0.4, 1.0], roar: [0.55, 0.6], heal: [1.0, 1.0], dead: [0.35, 0.45], block: [1.05, 1.3],
-    parry: [0.6, 0.75], stagger: [0.8, 0.9], guardbroken: [0.6, 0.5], victory: [0.25, 1.1],
-};
+    step(target, dt) {
+        if (this.x === null || dt <= 0) { this.x ??= target; return this.x; }
+        const h = dt / 3;
+        for (let i = 0; i < 3; i++) {
+            this.v += ((target - this.x) * this.k - this.v * this.c) * h;
+            this.x += this.v * h;
+        }
+        return this.x;
+    }
+}
 
 export function createKnight({ color = 0x4ade80, darkColor = 0x1a1d1f, scale = 1, isBoss = false } = {}) {
     // Per-rig materials; geometry of one bone and one material is merged into one draw.
@@ -133,6 +112,7 @@ export function createKnight({ color = 0x4ade80, darkColor = 0x1a1d1f, scale = 1
     const root = group('knight');
     const spin = group('spin', root);
     const body = group('hips', spin, 0, legH);
+    const pelvis = group('pelvis', body);      // carries the legs, so the hips can turn under the chest
     const upper = group('upper', body);
     const bulk = isBoss ? 1.16 : 1;
 
@@ -214,7 +194,7 @@ export function createKnight({ color = 0x4ade80, darkColor = 0x1a1d1f, scale = 1
     const thick = isBoss ? 1.16 : 1;
     const shoulderX = isBoss ? 0.29 : 0.232;
     for (const [side, sign] of [['L', -1], ['R', 1]]) {
-        const leg = group(`hip-${side}`, body, sign * (isBoss ? 0.12 : 0.1));
+        const leg = group(`hip-${side}`, pelvis, sign * (isBoss ? 0.12 : 0.1));
         leg.rotation.order = 'ZXY';
         part(`cuisses-${side}`, leg, armorMat, [
             [turned([[0.075, 0.02], [0.096, -0.05], [0.094, -0.16], [0.074, -0.29], [0.07, -0.3]], 18), [0, 0, 0], null, [thick, 1, thick * 1.08]],
@@ -278,7 +258,7 @@ export function createKnight({ color = 0x4ade80, darkColor = 0x1a1d1f, scale = 1
         limbs[`arm${side}`] = arm;
         limbs[`elbow${side}`] = elbow;
     }
-    const { legL, legR, armR, armL, elbowR, elbowL } = limbs;
+    const { elbowR, elbowL } = limbs;
 
     // --- Sword: an arming sword for the player, a runed greatsword for the Warden ---
     const reach = isBoss ? 1.34 : 0.96;
@@ -300,6 +280,13 @@ export function createKnight({ color = 0x4ade80, darkColor = 0x1a1d1f, scale = 1
     // Weapon-trail anchors, children of the sword at the blade root and tip.
     const bladeBase = group('blade-base', sword, 0, -0.08, 0);
     const bladeTip = group('blade-tip', sword, 0, -reach, 0);
+
+    // A flask in the sword hand, shown only while drinking.
+    const flask = part('flask', elbowR, new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffa63a).multiplyScalar(1.5) }), [
+        [turned([[0.012, 0.075], [0.014, 0.045], [0.036, 0.015], [0.034, -0.025], [0.012, -0.036]], 12), [-0.02, -0.262, 0.075], [-0.5, 0, 0.25]],
+    ]);
+    flask.castShadow = false;
+    flask.visible = false;
 
     // --- Shield: curved, with a beaten rim ---
     const shield = group('shield', elbowL, -0.03, -0.14, isBoss ? 0.1 : 0.095);
@@ -333,997 +320,788 @@ export function createKnight({ color = 0x4ade80, darkColor = 0x1a1d1f, scale = 1
     blob.castShadow = false;
     root.add(blob);
     root.scale.setScalar(scale);
-    // Heavier fighters compress deeper into swings and breathe slower.
-    const weight = isBoss ? 1.35 : 1;
-    const tempo = isBoss ? 0.82 : 1;
-    const widenX = isBoss ? 0.055 : 0;      // boss stance is wider
-    const widenZ = isBoss ? 0.035 : 0;      // ...and staggered further front to back
+    // Heavier fighters take longer steps, breathe slower and let go of a pose later.
+    const S = isBoss ? BOSS : HERO;
+    const GUARD = S.guard;
+    const tempo = isBoss ? 0.7 : 1;
+    const hipWidth = isBoss ? 0.12 : 0.1;
+    const track = hipWidth + (isBoss ? 0.07 : 0.015);
 
     const rig = {
-        root, spin, body, upper, head, torso, sword, shield, blade, blob, plume, visor, runes: runeMat, cloth,
+        root, spin, body, pelvis, upper, head, torso, sword, shield, blade, blob, plume, visor, runes: runeMat, cloth, flask,
         ...limbs, cape, capeTip, tabard, tabardTip, bladeTip, bladeBase,
         _prevState: 'idle',
         _lastT: 0,
         _ease: 1,
         _easeTime: 0.12,
         _freeAmt: 0,
-        _spinX: 0,
-        _spinY: 0,
-        _tgt: restPose(),
-        _last: restPose(),
     };
-
+    const tgt = { ...GUARD };
+    const last = { ...GUARD };
     /** Pose left over from the last transition; it decays to zero on top of the new pose. */
     const offset = Object.fromEntries(POSE_KEYS.map((k) => [k, 0]));
+    const scratch = { chamber: { ...GUARD }, contact: { ...GUARD }, follow: { ...GUARD }, settle: { ...GUARD } };
 
-    /** A joint that chases its target with a little momentum. */
-    const spring = (stiffness, damping) => {
-        let x = null;
-        let vel = 0;
-        return (target, dt) => {
-            if (x === null || dt <= 0) { x ??= target; return x; }
-            const h = dt / 2;
-            for (let i = 0; i < 2; i++) {
-                vel += ((target - x) * stiffness - vel * damping) * h;
-                x += vel * h;
-            }
-            return x;
-        };
-    };
-    const lag = {
-        elbowR: spring(520, 30), elbowL: spring(420, 28), wrist: spring(620, 26),
-        headX: spring(300, 26), headY: spring(260, 24),
+    // Springs that carry momentum past the keyed pose.
+    const springs = {
+        bladeY: new Spring(isBoss ? 1700 : 2600, isBoss ? 56 : 74), bladeX: new Spring(isBoss ? 1700 : 2600, isBoss ? 56 : 74),
+        headX: new Spring(300, 26), headY: new Spring(260, 24),
+        leanX: new Spring(90, isBoss ? 11 : 13), leanZ: new Spring(90, isBoss ? 11 : 13),
+        hitX: new Spring(isBoss ? 120 : 190, isBoss ? 13 : 16), hitZ: new Spring(isBoss ? 120 : 190, isBoss ? 13 : 16),
+        plumeX: new Spring(110, 6.5), plumeZ: new Spring(90, 6),
+        tabX: new Spring(130, 9), tabZ: new Spring(110, 8),
+        reach: new Spring(400, 40),
     };
     const capeBodies = [
-        { node: upper, offset: [0, 0.42, 0.02], radius: isBoss ? 0.225 : 0.19 },
-        { node: upper, offset: [0, 0.2, 0.01], radius: isBoss ? 0.2 : 0.17 },
-        { node: body, offset: [0, -0.04, 0], radius: isBoss ? 0.23 : 0.2 },
+        { node: upper, offset: [0, 0.42, -0.005], radius: isBoss ? 0.235 : 0.215 },
+        { node: upper, offset: [0, 0.2, -0.005], radius: isBoss ? 0.215 : 0.19 },
+        { node: upper, offset: [0, -0.03, -0.01], radius: isBoss ? 0.27 : 0.235 },
         { node: limbs.kneeL, offset: [0, 0.12, 0], radius: 0.12 },
         { node: limbs.kneeR, offset: [0, 0.12, 0], radius: 0.12 },
         { node: limbs.kneeL, offset: [0, -0.12, 0], radius: 0.1 },
         { node: limbs.kneeR, offset: [0, -0.12, 0], radius: 0.1 },
     ];
 
-    /** Elbow fold for an attack: coiled in the chamber, straight through the strike. */
-    function attackElbows(opts) {
-        const type = opts.attackType || 0;
-        const thrust = type === 3 || type === 9;
-        const coil = thrust ? 1.5 : type === 7 || type === 2 || type === 4 ? 0.95 : 1.05;
-        const windup = clamp01(opts.windup || 0);
-        const p = clamp01(opts.progress || 0);
-        const recover = clamp01(opts.recover || 0);
-        const [restR, restL] = ELBOWS.idle;
-        const left = type === 6 ? (p > 0 ? 0.15 : 1.4) : type === 7 ? 0.6 : 1.1;
-        if (recover > 0) return [lerp(0.4, restR, recover), lerp(left, restL, recover)];
-        if (p > 0) return [lerp(coil, 0.06, easeOut(clamp01(p / 0.45))) + 0.34 * clamp01((p - 0.6) / 0.4), left];
-        return [lerp(restR, coil, windup > 0 ? easeOut(windup) : 1), left];
+    // ---------------------------------------------------------------- pose blending
+
+    function setPose(src) { for (let i = 0; i < POSE_KEYS.length; i++) tgt[POSE_KEYS[i]] = src[POSE_KEYS[i]]; }
+    function mix(a, b, k, out = tgt) {
+        for (let i = 0; i < POSE_KEYS.length; i++) out[POSE_KEYS[i]] = lerp(a[POSE_KEYS[i]], b[POSE_KEYS[i]], k);
+    }
+    function toward(keys, pose, k) { for (let i = 0; i < keys.length; i++) tgt[keys[i]] += (pose[keys[i]] - tgt[keys[i]]) * k; }
+
+    /** Walks a list of [time, pose, ease] keys. */
+    function playTrack(keys, p) {
+        let i = 0;
+        while (i < keys.length - 2 && p >= keys[i + 1][0]) i++;
+        const [from, a] = keys[i];
+        const [to, b, ease] = keys[i + 1];
+        const k = clamp01((p - from) / (to - from));
+        mix(a, b, ease === 'out' ? easeOutCubic(k) : ease === 'in' ? k * k : easeInOut(k));
     }
 
-    // ---------------------------------------------------------------- pose helpers
+    // ---------------------------------------------------------------- attacks
 
-    function mixKeys(a, b, k) {
-        for (let i = 0; i < POSE_KEYS.length; i++) {
-            const key = POSE_KEYS[i];
-            tgt[key] = lerp(a[key] ?? GUARD[key] ?? 0, b[key] ?? GUARD[key] ?? 0, k);
-        }
+    /** Wind-up order: the hips load first, the blade is dragged up last. */
+    function windUp(def, w) {
+        const each = (keys, lagBy) => {
+            const k = clamp01(w * 1.18 - lagBy);
+            // The Warden hauls his weapon up and then keeps leaning on it; the player snaps to the chamber.
+            const e = isBoss ? easeInOut(clamp01(k / 0.8)) * 0.93 + 0.07 * k : easeOutCubic(k);
+            for (let i = 0; i < keys.length; i++) tgt[keys[i]] = lerp(GUARD[keys[i]], def.chamber[keys[i]], e);
+        };
+        each(GROUPS.hips, 0);
+        each(GROUPS.torso, 0.05);
+        each(GROUPS.arm, 0.1);
+        each(GROUPS.blade, 0.16);
     }
 
-    /** Attack keyframes: the chamber (windup end), the strike peak, the follow-through settle. */
-    function attackDefs(type, charge) {
-        const down = 0.05 * weight;
-        switch (type) {
-            case 0: // opening cut: high right, down and across to the low left
-                return {
-                    impact: 0.6,
-                    chamber: {
-                        armRX: -2.05, armRY: 0.98, armRZ: -0.35, swordX: -0.5, swordZ: 0.5, swordY: -0.1,
-                        upperX: -0.08, upperY: 0.62, upperZ: 0.1, headX: 0.02, headY: -0.34,
-                        bodyY: legH - down, bodyZ: -0.07, bodySide: 0.03,
-                        stepLX: -0.12, stepLZ: 0.1, stepRX: 0.13, stepRZ: -0.18, stepRY: 0.12,
-                        armLX: -0.95, armLY: 0.2, shieldY: 0.36,
-                    },
-                    peak: {
-                        armRX: -0.42, armRY: -1.12, armRZ: 0.2, swordX: 0.3, swordZ: -0.75, swordY: 0.15,
-                        upperX: 0.34, upperY: -0.66, upperZ: -0.1, headX: 0.06, headY: 0.36,
-                        bodyY: legH - 0.05 * weight, bodyZ: 0.14, bodySide: -0.03,
-                        stepLX: -0.11, stepLZ: 0.29, stepRX: 0.1, stepRZ: -0.12, stepRY: 0.1,
-                        armLX: -0.36, armLY: 0.42, armLZ: 0.2,
-                    },
-                    settle: {
-                        armRX: -0.36, armRY: -1.0, armRZ: 0.14, swordX: 0.1, swordZ: -0.6,
-                        upperX: 0.24, upperY: -0.44, upperZ: -0.05, headX: 0.03, headY: 0.22,
-                        bodyY: legH - 0.04, bodyZ: 0.08, bodySide: -0.02,
-                        stepLX: -0.1, stepLZ: 0.23, stepRX: 0.1, stepRZ: -0.11,
-                        armLX: -0.46, armLY: 0.36, armLZ: 0.12,
-                    },
-                };
-            case 1: // returning backhand: wound up on the left hip, opens out to the right
-                return {
-                    impact: 0.62,
-                    chamber: {
-                        armRX: -0.78, armRY: -1.3, armRZ: 0.05, swordX: -0.1, swordZ: -0.7, swordY: 0.1,
-                        upperX: 0.18, upperY: -0.7, upperZ: -0.06, headX: 0.02, headY: 0.4,
-                        bodyY: legH - down, bodyZ: -0.045, bodySide: -0.03,
-                        stepLX: -0.12, stepLZ: 0.2, stepRX: 0.12, stepRZ: -0.13, stepLY: 0.1,
-                        armLX: -0.42, armLY: 0.34, armLZ: 0.2, shieldY: 0.5,
-                    },
-                    peak: {
-                        armRX: -1.24, armRY: 1.16, armRZ: -0.1, swordX: 0.1, swordZ: 0.95, swordY: -0.12,
-                        upperX: 0.1, upperY: 0.6, upperZ: 0.07, headX: 0.04, headY: -0.32,
-                        bodyY: legH - 0.02, bodyZ: 0.12, bodySide: 0.03,
-                        stepLX: -0.1, stepLZ: 0.12, stepRX: 0.11, stepRZ: 0.12, stepRY: 0.1,
-                        armLX: -0.8, armLY: 0.1,
-                    },
-                    settle: {
-                        armRX: -0.92, armRY: 1.0, armRZ: -0.12, swordX: 0, swordZ: 0.7,
-                        upperX: 0.08, upperY: 0.42, upperZ: 0.04, headX: 0.02, headY: -0.2,
-                        bodyY: legH - 0.03, bodyZ: 0.06, bodySide: 0.02,
-                        stepLX: -0.1, stepLZ: 0.1, stepRX: 0.11, stepRZ: 0.06,
-                        armLX: -0.7, armLY: 0.2,
-                    },
-                };
-            case 2: // overhead smash
-                return {
-                    impact: 0.6,
-                    chamber: {
-                        armRX: -2.55, armRY: 0.16, armRZ: -0.18, swordX: 0.1, swordZ: 0, swordY: 0,
-                        upperX: -0.22, upperY: 0.06, upperZ: 0, headX: -0.14, headY: 0,
-                        bodyY: legH - 0.06 * weight, bodyZ: -0.05,
-                        stepLX: -0.12, stepLZ: 0.1, stepRX: 0.12, stepRZ: -0.16, stepRY: 0.11,
-                        armLX: -1.5, armLY: 0.24, armLZ: 0.1, shieldX: -0.2, shieldY: 0.4,
-                    },
-                    peak: {
-                        armRX: 1.15, armRY: 0.02, armRZ: 0.14, swordX: -0.12, swordZ: 0,
-                        upperX: 0.42, upperY: 0, upperZ: 0, headX: 0.3, headY: 0,
-                        bodyY: legH - 0.1 * weight, bodyZ: 0.1,
-                        stepLX: -0.1, stepLZ: 0.26, stepRX: 0.1, stepRZ: -0.1, stepRY: 0.1,
-                        armLX: -1.2, armLY: 0.18, shieldX: -0.1,
-                    },
-                    settle: {
-                        armRX: 0.62, armRY: 0.06, armRZ: 0.08, swordX: -0.05, swordZ: 0,
-                        upperX: 0.36, upperY: 0, upperZ: 0, headX: 0.22, headY: 0,
-                        bodyY: legH - 0.06 * weight, bodyZ: 0.05,
-                        stepLX: -0.1, stepLZ: 0.22, stepRX: 0.1, stepRZ: -0.11,
-                        armLX: -0.9, armLY: 0.2,
-                    },
-                };
-            case 3: // thrust: cocked at the hip, punches through
-                return {
-                    impact: 0.5,
-                    chamber: {
-                        armRX: -1.2, armRY: 0.6, armRZ: 0.05, swordX: 1.35, swordZ: 0, swordY: 0,
-                        upperX: 0.02, upperY: 0.5, upperZ: 0, headX: 0.02, headY: 0.2,
-                        bodyY: legH - down, bodyZ: -0.09, bodySide: 0.02,
-                        stepLX: -0.12, stepLZ: 0.1, stepRX: 0.12, stepRZ: -0.15, stepRY: 0.12,
-                        armLX: -0.75, armLY: 0.4, shieldY: 0.44,
-                    },
-                    peak: {
-                        armRX: -1.7, armRY: 0.06, armRZ: 0, swordX: 1.55, swordZ: 0, swordY: 0,
-                        upperX: 0.26, upperY: -0.34, upperZ: 0, headX: 0.08, headY: -0.1,
-                        bodyY: legH - 0.045, bodyZ: 0.16, bodySide: -0.01,
-                        stepLX: -0.1, stepLZ: 0.32, stepRX: 0.1, stepRZ: -0.08,
-                        armLX: -0.6, armLY: 0.26,
-                    },
-                    settle: {
-                        armRX: -1.55, armRY: 0.1, armRZ: 0, swordX: 1.45, swordZ: 0,
-                        upperX: 0.2, upperY: -0.2, upperZ: 0, headX: 0.05, headY: -0.06,
-                        bodyY: legH - 0.03, bodyZ: 0.08,
-                        stepLX: -0.1, stepLZ: 0.24, stepRX: 0.1, stepRZ: -0.1,
-                        armLX: -0.6, armLY: 0.3,
-                    },
-                };
-            case 4: // leaping slam: deep crouch → blade overhead in the air → floor smash
-                return {
-                    impact: 0.2,
-                    chamber: {
-                        armRX: -1.05, armRY: 0.5, armRZ: -0.1, swordX: 0.55, swordZ: -0.4,
-                        upperX: 0.34, upperY: 0.2, upperZ: 0, headX: 0.16, headY: 0.1,
-                        bodyY: legH - 0.26 * weight, bodyZ: -0.08,
-                        stepLX: -0.17, stepLZ: 0.08, stepRX: 0.17, stepRZ: -0.12, stepRY: 0.1, stepLY: 0.1,
-                        armLX: -1.0, armLY: 0.34, shieldX: -0.2,
-                    },
-                    peak: {
-                        armRX: 0.95, armRY: 0.04, armRZ: 0.1, swordX: -0.2, swordZ: 0,
-                        upperX: 0.6, upperY: 0, upperZ: 0, headX: 0.34, headY: 0,
-                        bodyY: legH - 0.3 * weight, bodyZ: 0.12,
-                        stepLX: -0.12, stepLZ: 0.2, stepRX: 0.12, stepRZ: -0.16, stepRY: 0.1, stepLY: 0.1,
-                        armLX: -0.75, armLY: 0.3, shieldX: -0.1,
-                    },
-                    settle: {
-                        armRX: 0.35, armRY: 0.08, armRZ: 0.05, swordX: -0.05, swordZ: 0,
-                        upperX: 0.5, upperY: 0, upperZ: 0, headX: 0.28, headY: 0,
-                        bodyY: legH - 0.19 * weight, bodyZ: 0.06,
-                        stepLX: -0.12, stepLZ: 0.18, stepRX: 0.12, stepRZ: -0.14,
-                        armLX: -0.7, armLY: 0.3,
-                    },
-                };
-            case 5: // spin slash: full 360° body spin, blade extended, low crouch
-                return {
-                    impact: 0.42,
-                    chamber: {
-                        armRX: -1.5, armRY: -0.5, armRZ: -0.1, swordX: -0.15, swordZ: -0.6,
-                        upperX: 0.1, upperY: -0.3, upperZ: -0.04, headX: 0.04, headY: -0.2,
-                        bodyY: legH - 0.1 * weight, bodyZ: -0.05,
-                        stepLX: -0.13, stepLZ: 0.1, stepRX: 0.13, stepRZ: -0.14, stepRY: 0.12,
-                        armLX: -0.6, armLY: 0.3, shieldY: 0.45,
-                    },
-                    peak: {
-                        armRX: -1.62, armRY: 0.05, armRZ: 0.05, swordX: 0.1, swordZ: 1.1, swordY: 0,
-                        upperX: 0.12, upperY: 0.1, upperZ: 0, headX: 0.04, headY: 0.14,
-                        bodyY: legH - 0.14 * weight, bodyZ: 0.02,
-                        stepLX: -0.14, stepLZ: 0.14, stepRX: 0.14, stepRZ: -0.14,
-                        armLX: -1.3, armLY: 0.5, shieldY: 0.4,
-                    },
-                    settle: {
-                        armRX: -1.35, armRY: 0.22, armRZ: 0, swordX: 0.05, swordZ: 0.75,
-                        upperX: 0.12, upperY: 0.16, upperZ: 0, headX: 0.02, headY: 0.1,
-                        bodyY: legH - 0.1 * weight, bodyZ: 0,
-                        stepLX: -0.13, stepLZ: 0.12, stepRX: 0.13, stepRZ: -0.13,
-                        armLX: -1.1, armLY: 0.45,
-                    },
-                };
-            case 6: // shield bash: shield punches out, body lunges behind it
-                return {
-                    impact: 0.34,
-                    chamber: {
-                        armRX: -0.55, armRY: 0.85, armRZ: -0.28, swordX: 0.5, swordZ: -0.5,
-                        upperX: -0.06, upperY: -0.4, upperZ: -0.06, headX: 0.02, headY: -0.16,
-                        bodyY: legH - down, bodyZ: -0.08, bodySide: -0.02,
-                        stepLX: -0.14, stepLZ: 0.08, stepRX: 0.13, stepRZ: -0.15, stepRY: 0.12,
-                        armLX: -0.85, armLY: 0.05, armLZ: 0.12, shieldX: -0.25, shieldY: 0.2,
-                    },
-                    peak: {
-                        armLX: -1.45, armLY: 0.34, armLZ: 0.02, shieldX: -0.34, shieldY: 0.42,
-                        armRX: -0.3, armRY: 0.75, armRZ: -0.34, swordX: 0.6, swordZ: -0.45,
-                        upperX: 0.3, upperY: 0.24, upperZ: 0.06, headX: 0.14, headY: 0.1,
-                        bodyY: legH - 0.05, bodyZ: 0.17, bodySide: 0.02,
-                        stepLX: -0.12, stepLZ: 0.3, stepRX: 0.12, stepRZ: -0.1,
-                    },
-                    settle: {
-                        armLX: -1.15, armLY: 0.42, shieldX: -0.2, shieldY: 0.46,
-                        armRX: -0.42, armRY: 0.6, armRZ: -0.3, swordX: 0.35, swordZ: -0.35,
-                        upperX: 0.22, upperY: 0.12, headX: 0.08,
-                        bodyY: legH - 0.03, bodyZ: 0.09,
-                        stepLX: -0.12, stepLZ: 0.22, stepRX: 0.12, stepRZ: -0.11,
-                    },
-                };
-            case 7: { // charged heavy: two-handed overhead, chamber deepens with charge
-                const deep = 0.35 * clamp01(charge);
-                return {
-                    impact: 0.58,
-                    chamber: {
-                        armRX: -2.45 - deep * 0.55, armRY: 0.1, armRZ: -0.2, swordX: 0.05, swordZ: 0,
-                        armLX: -2.35 - deep * 0.5, armLY: -0.34, armLZ: -0.06, shieldX: -0.1, shieldY: 0.1,
-                        upperX: -0.2 - deep * 0.14, upperY: 0.04, upperZ: 0, headX: -0.16 - deep * 0.1, headY: 0,
-                        bodyY: legH - (0.06 + deep * 0.08) * weight, bodyZ: -0.06 - deep * 0.03,
-                        stepLX: -0.13, stepLZ: 0.08, stepRX: 0.13, stepRZ: -0.17, stepRY: 0.11,
-                    },
-                    peak: {
-                        armRX: 1.28, armRY: 0.02, armRZ: 0.16, swordX: -0.16, swordZ: 0,
-                        armLX: 1.15, armLY: 0.2, shieldX: -0.1, shieldY: 0.2,
-                        upperX: 0.56, upperY: 0, upperZ: 0, headX: 0.4, headY: 0,
-                        bodyY: legH - 0.15 * weight, bodyZ: 0.14,
-                        stepLX: -0.11, stepLZ: 0.3, stepRX: 0.11, stepRZ: -0.09, stepRY: 0.1,
-                    },
-                    settle: {
-                        armRX: 0.7, armRY: 0.06, armRZ: 0.08, swordX: -0.05, swordZ: 0,
-                        armLX: 0.5, armLY: 0.24, shieldX: -0.06,
-                        upperX: 0.46, upperY: 0, upperZ: 0, headX: 0.3, headY: 0,
-                        bodyY: legH - 0.08 * weight, bodyZ: 0.06,
-                        stepLX: -0.11, stepLZ: 0.24, stepRX: 0.11, stepRZ: -0.1,
-                    },
-                };
+    /** Strike order: hips, shoulders, arm, edge. A curve through the contact pose keeps the blade out in front. */
+    function strikeAt(def, u, weight = 1) {
+        const each = (keys, k) => {
+            const a = (2 * k - 1) * (k - 1);
+            const m = 4 * k * (1 - k);
+            const b = k * (2 * k - 1);
+            for (let i = 0; i < keys.length; i++) {
+                const n = keys[i];
+                const v = def.chamber[n] * a + def.contact[n] * m + def.follow[n] * b;
+                tgt[n] += (v - tgt[n]) * weight;
             }
-            case 8: // rising slash: low left → high right diagonal, shield forward
-                return {
-                    impact: 0.5,
-                    chamber: {
-                        armRX: 0.42, armRY: -0.85, armRZ: -0.2, swordX: -0.15, swordZ: -0.5, swordY: 0.3,
-                        upperX: 0.3, upperY: -0.45, upperZ: -0.08, headX: 0.14, headY: -0.2,
-                        bodyY: legH - 0.11 * weight, bodyZ: -0.04, bodySide: -0.02,
-                        stepLX: -0.13, stepLZ: 0.1, stepRX: 0.13, stepRZ: -0.14, stepRY: 0.11,
-                        armLX: -1.05, armLY: 0.42, armLZ: 0.05, shieldX: -0.2, shieldY: 0.5,
-                    },
-                    peak: {
-                        armRX: -2.3, armRY: 1.05, armRZ: 0.16, swordX: 0.1, swordZ: 0.85, swordY: -0.2,
-                        upperX: -0.16, upperY: 0.5, upperZ: 0.06, headX: -0.06, headY: 0.2,
-                        bodyY: legH - 0.02, bodyZ: 0.06, bodySide: 0.01,
-                        stepLX: -0.1, stepLZ: 0.22, stepRX: 0.1, stepRZ: -0.12,
-                        armLX: -0.95, armLY: 0.38, shieldY: 0.5,
-                    },
-                    settle: {
-                        armRX: -1.6, armRY: 0.85, armRZ: 0.08, swordX: 0, swordZ: 0.55,
-                        upperX: -0.04, upperY: 0.3, upperZ: 0.03, headX: 0.0, headY: 0.12,
-                        bodyY: legH - 0.03, bodyZ: 0.03,
-                        stepLX: -0.1, stepLZ: 0.18, stepRX: 0.1, stepRZ: -0.12,
-                        armLX: -0.8, armLY: 0.36,
-                    },
-                };
-            case 9: // critical thrust: plunge forward-down, pull out in recover
-                return {
-                    impact: 0.42,
-                    chamber: {
-                        armRX: -1.1, armRY: 0.7, armRZ: 0.05, swordX: 1.25, swordZ: 0, swordY: 0,
-                        upperX: -0.08, upperY: 0.55, upperZ: 0, headX: -0.06, headY: 0.22,
-                        bodyY: legH - down, bodyZ: -0.1, bodySide: 0.02,
-                        stepLX: -0.12, stepLZ: 0.08, stepRX: 0.13, stepRZ: -0.16, stepRY: 0.13,
-                        armLX: -0.7, armLY: 0.36, shieldY: 0.44,
-                    },
-                    peak: {
-                        armRX: -0.75, armRY: 0.14, armRZ: 0, swordX: 1.6, swordZ: 0, swordY: 0,
-                        upperX: 0.55, upperY: -0.24, upperZ: 0, headX: 0.26, headY: -0.08,
-                        bodyY: legH - 0.17 * weight, bodyZ: 0.22, bodySide: -0.01,
-                        stepLX: -0.1, stepLZ: 0.38, stepRX: 0.1, stepRZ: -0.06,
-                        armLX: -0.55, armLY: 0.3,
-                    },
-                    settle: {
-                        armRX: -0.95, armRY: 0.2, armRZ: 0, swordX: 1.5, swordZ: 0,
-                        upperX: 0.42, upperY: -0.14, upperZ: 0, headX: 0.2, headY: -0.05,
-                        bodyY: legH - 0.1 * weight, bodyZ: 0.12,
-                        stepLX: -0.1, stepLZ: 0.3, stepRX: 0.1, stepRZ: -0.08,
-                        armLX: -0.55, armLY: 0.32,
-                    },
-                };
-            default: // 10 (and up): low sweep — deep crouch, wide blade sweep near the floor
-                return {
-                    impact: 0.44,
-                    chamber: {
-                        armRX: -0.55, armRY: 1.15, armRZ: -0.1, swordX: 0.85, swordZ: 0.35, swordY: -0.1,
-                        upperX: 0.34, upperY: 0.5, upperZ: 0.04, headX: 0.16, headY: 0.2,
-                        bodyY: legH - 0.2 * weight, bodyZ: -0.06,
-                        stepLX: -0.15, stepLZ: 0.1, stepRX: 0.15, stepRZ: -0.14, stepRY: 0.13,
-                        armLX: -0.8, armLY: 0.3, shieldX: -0.16,
-                    },
-                    peak: {
-                        armRX: -0.45, armRY: -1.3, armRZ: 0.05, swordX: 0.8, swordZ: -0.75, swordY: 0.1,
-                        upperX: 0.42, upperY: -0.55, upperZ: -0.05, headX: 0.24, headY: -0.24,
-                        bodyY: legH - 0.24 * weight, bodyZ: 0.08,
-                        stepLX: -0.15, stepLZ: 0.24, stepRX: 0.15, stepRZ: -0.12,
-                        armLX: -0.7, armLY: 0.26,
-                    },
-                    settle: {
-                        armRX: -0.6, armRY: -1.0, armRZ: 0, swordX: 0.7, swordZ: -0.5,
-                        upperX: 0.34, upperY: -0.3, upperZ: -0.02, headX: 0.18, headY: -0.14,
-                        bodyY: legH - 0.16 * weight, bodyZ: 0.03,
-                        stepLX: -0.14, stepLZ: 0.2, stepRX: 0.14, stepRZ: -0.12,
-                        armLX: -0.66, armLY: 0.28,
-                    },
-                };
-        }
+        };
+        each(GROUPS.hips, clamp01(u * 1.3));
+        each(GROUPS.torso, clamp01(u * 1.15));
+        each(GROUPS.arm, u);
+        each(GROUPS.blade, Math.pow(u, 1.1));
     }
-
-    /** Airborne keyframes for the leaping slam (type 4) while `opts.air` runs 0 → 1. */
-    const LEAP_AIR = {
-        armRX: -2.75, armRY: 0.12, armRZ: -0.16, swordX: 0.12, swordZ: 0, swordY: 0,
-        armLX: -1.9, armLY: -0.2, armLZ: -0.04, shieldX: -0.16, shieldY: 0.24,
-        upperX: -0.2, upperY: 0.05, upperZ: 0, headX: -0.2, headY: 0.06,
-        legLX: -1.3, legRX: -0.95, kneeFL: 2.25, kneeFR: 1.75, ankleFL: 0, ankleFR: 0, freeLegs: 1,
-        stepLX: -0.12, stepLZ: 0.02, stepRX: 0.12, stepRZ: -0.02,
-        bodyY: legH - 0.05, bodyZ: 0.04,
-        blobOp: 0.12,
-    };
 
     function poseAttack(opts, t) {
         const type = opts.attackType || 0;
         const charge = clamp01(opts.charge || 0);
-        const def = attackDefs(type, charge);
         const windup = clamp01(opts.windup || 0);
         const hold = Math.max(0, opts.hold || 0);
         const progress = clamp01(opts.progress || 0);
         const recover = clamp01(opts.recover || 0);
+        const early = clamp01(opts.early || 0);
         const air = clamp01(opts.air || 0);
-        const impact = def.impact ?? 0.66;
-
-        // Delayed attack: fully chambered, weight parked on the back foot, slow tense tremble,
-        // with the blade drifting a little further back the longer the hold runs.
-        if (hold > 0.001) {
-            const drift = clamp01(hold / 1.7);
-            const tense = Math.sin(t * 5.2) * 0.017 * (0.3 + 0.7 * drift);
-            mixKeys(GUARD, def.chamber, 1);
-            tgt.armRX += tense;
-            tgt.armRY += (def.chamber.armRY >= 0 ? 1 : -1) * 0.2 * drift;
-            tgt.armRZ += tense * 0.6;
-            tgt.swordX += -0.1 * drift + tense * 0.4;
-            tgt.upperZ += tense * 0.5;
-            tgt.headX += tense * 0.35;
-            tgt.bodyY -= 0.035 * drift * weight;
-            tgt.bodyZ -= 0.05 * drift;
-            tgt.stepRZ -= 0.03 * drift;
-            tgt.stepRY += 0.02 * drift;
-            return;
+        let def = attackKeys(isBoss, type, opts.move);
+        if (!isBoss && charge > 0 && (type === 2 || type === 7)) {
+            // A charged heavy grows from the one-handed overhead into the two-handed one.
+            const light = attackKeys(false, 2);
+            const full = attackKeys(false, 7);
+            const k = easeInOut(charge);
+            for (const n of STRIKE) mix(light[n], full[n], k, scratch[n]);
+            scratch.impact = full.impact;
+            def = scratch;
         }
 
-        if (windup > 0) {
-            // Anticipation: settle back, load the hips onto the rear foot, shield braces.
-            const w = easeOut(windup);
-            mixKeys(GUARD, def.chamber, w);
-            tgt.bodyY -= 0.02 * w * weight;
-            tgt.bodyZ -= 0.03 * w;
-            tgt.stepRZ -= 0.02 * w;
-            tgt.headY = lerp(GUARD.headY, def.chamber.headY ?? 0, w) - 0.05 * w;
+        if (def.air && air > 0 && recover <= 0) {
+            // Leap: spring out of the crouch, hang with the blade overhead, come down behind it.
+            if (air < 0.62) mix(def.chamber, def.air, easeOutCubic(air / 0.3 > 1 ? 1 : air / 0.3));
+            else {
+                const k = clamp01((air - 0.62) / 0.36);
+                mix(def.air, def.contact, clamp01(k * 2));
+                if (k > 0.5) mix(def.contact, def.follow, (k - 0.5) * 2);
+                tgt.freeLegs = k > 0.45 ? 0 : 1;
+            }
             return;
-        }
-
-        // Airborne phase of the leaping slam: blade overhead, legs tucked free.
-        if (type === 4 && air > 0.02 && progress < 0.06) {
-            mixKeys(def.chamber, LEAP_AIR, clamp01(0.25 + air * 0.85));
-            tgt.freeLegs = 1;
-            return;
-        }
-
-        if (progress < impact) {
-            // Active swing: snaps into the strike, still travelling (follow-through).
-            const k = easeOut(progress / impact);
-            mixKeys(def.chamber, def.peak, k);
-            tgt.bodyY -= Math.sin(k * Math.PI) * 0.03 * weight;
-            if (type === 4) tgt.freeLegs = clamp01(air * 1.4) * (1 - clamp01(progress / 0.12));
-            if (type === 5) tgt.spinY = -Math.PI * 2 * easeOut(clamp01(progress / impact));
-        } else {
-            // Settle late: the follow-through drifts back from the overshoot.
-            const k = easeInOut((progress - impact) / (1 - impact));
-            mixKeys(def.peak, def.settle, k);
-            if (type === 5) tgt.spinY = -Math.PI * 2 * (1 - k * 0.02);
         }
 
         if (recover > 0) {
-            // Guard returns: the blade comes back to the ready stance.
-            const r = easeOutCubic(recover);
-            mixKeys(def.settle, GUARD, r);
-            if (type === 5) tgt.spinY = -Math.PI * 2 * (1 - clamp01(recover * 3));
-            if (recover > 0.9) tgt.bodyY -= (1 - recover) * 2.5;
+            // The weight of the swing drags on, settles, and only then does he gather himself.
+            const drag = isBoss ? 0.42 : 0.3;
+            mix(def.follow, def.settle, easeOut(clamp01(recover / drag)));
+            const start = drag * 0.65;
+            const k = (recover - start) / (1 - start);
+            toward(GROUPS.hips, GUARD, easeInOut(clamp01(k * 1.2)));
+            toward(GROUPS.torso, GUARD, easeInOut(clamp01(k * 1.1)));
+            toward(GROUPS.arm, GUARD, easeInOut(clamp01(k)));
+            toward(GROUPS.blade, GUARD, easeInOut(clamp01(k)));
+            return;
         }
+
+        const u0 = (opts.land ? 0.85 : 0.52) * early * early;
+        if (progress > 0 || (windup <= 0 && hold <= 0.001)) {
+            strikeAt(def, u0 + (1 - u0) * easeOut(clamp01(progress / def.impact)));
+            if (def.spin) tgt.spinY = -Math.PI * 2 * Math.sin(clamp01(progress) * Math.PI / 2);
+            return;
+        }
+        if (hold > 0.001) {
+            // Held swing: the chamber creeps further back and strains against itself.
+            const drift = clamp01(hold / 1.2);
+            setPose(def.chamber);
+            tgt.handRZ -= 0.05 * drift;
+            tgt.bladeX += 0.12 * drift * (tgt.bladeX > 0 ? 1 : -1);
+            tgt.bodyZ -= 0.05 * drift;
+            tgt.bodyY -= 0.03 * drift;
+            tgt.upperZ += Math.sin(t * 5.2) * 0.009 * (0.3 + 0.7 * drift);
+            tgt.handRY += Math.sin(t * 6.1) * 0.005 * (0.3 + 0.7 * drift);
+        } else {
+            windUp(def, windup);
+            tgt.handRY += Math.sin(t * 34) * 0.006 * charge;
+        }
+        if (early > 0) strikeAt(def, u0, clamp01(early * 2.5));
     }
 
-    // ---------------------------------------------------------------- movement / gait
+    // ---------------------------------------------------------------- gait
 
-    /** Walk / jog / sprint flavours: cadence, stride, foot lift, bounce and lean. */
+    let gaitPhase = 0;       // 0..1; the shield-side foot lands at 0
+    let gaitYaw = 0;         // hips turn into the line of travel while the chest keeps facing the opponent
+    let gaitOn = false;
+    const footPitch = { L: 0, R: 0 };
+    const STYLES = isBoss
+        ? [[0.6, 0.18, 0.64, 0.06, 0.01, 0.03], [1.6, 0.3, 0.58, 0.1, 0.02, 0.045], [2.6, 0.38, 0.48, 0.13, 0.032, 0.045], [4.1, 0.46, 0.38, 0.19, 0.045, 0.035]]
+        : [[0.6, 0.13, 0.62, 0.055, 0.006, 0.014], [2, 0.215, 0.52, 0.1, 0.012, 0.016], [3, 0.27, 0.55, 0.11, 0.016, 0.014], [4.2, 0.34, 0.35, 0.19, 0.026, 0.012], [6.4, 0.43, 0.27, 0.27, 0.04, 0.01]];
+    const style = { stride: 0, duty: 0, lift: 0, bounce: 0, sway: 0 };
     function gaitStyle(speed) {
-        if (speed >= 5.2) return { stride: 0.4, cadence: 3.0, lift: 0.26, bounce: 0.03, lean: 0.24, duty: 0.42, swing: 0.3 };
-        if (speed >= 3.3) return { stride: 0.29, cadence: 2.35, lift: 0.2, bounce: 0.021, lean: 0.14, duty: 0.5, swing: 0.22 };
-        const k = clamp01(speed / 3.2);
-        return { stride: 0.13 + 0.13 * k, cadence: 1.25 + 0.75 * k, lift: 0.085 + 0.045 * k, bounce: 0.008 + 0.006 * k, lean: 0.05 + 0.05 * k, duty: 0.62, swing: 0.1 + 0.08 * k };
+        let i = 0;
+        while (i < STYLES.length - 2 && speed > STYLES[i + 1][0]) i++;
+        const a = STYLES[i];
+        const b = STYLES[i + 1];
+        const k = clamp01((speed - a[0]) / (b[0] - a[0]));
+        style.stride = lerp(a[1], b[1], k);
+        style.duty = lerp(a[2], b[2], k);
+        style.lift = lerp(a[3], b[3], k);
+        style.bounce = lerp(a[4], b[4], k);
+        style.sway = lerp(a[5], b[5], k);
     }
 
-    /** One leg's place in the cycle: ground contact slides back, the swing arc lifts. */
-    function legCycle(phase, style) {
-        if (phase < style.duty) {
-            const k = phase / style.duty;
-            return { along: lerp(style.stride, -style.stride, k), lift: 0 };
+    function poseGait(dt, opts, legsOnly = false) {
+        // World speed to rig speed: a foot on the ground has to travel exactly as fast as the floor does.
+        const speed = Math.max(0.3, opts.moveSpeed || 0) / scale;
+        let mx = opts.moveX || 0;
+        let mz = opts.moveZ ?? (mx ? 0 : 1);
+        const magnitude = Math.hypot(mx, mz) || 1;
+        mx /= magnitude;
+        mz /= magnitude;
+        const angle = Math.atan2(mx, mz);
+        const backward = Math.abs(angle) > 1.9;
+        const turn = backward ? angle - Math.sign(angle) * Math.PI : angle;
+        gaitStyle(speed);
+        const stride = style.stride * (backward ? 0.86 : 1);
+        if (!gaitOn) {
+            // Step off with the rear foot, from wherever the stance left it.
+            gaitPhase = feet.L.z >= feet.R.z ? style.duty * 0.35 : style.duty * 0.35 + 0.5;
+            gaitYaw = turn;
         }
-        const k = (phase - style.duty) / (1 - style.duty);
-        return { along: lerp(-style.stride, style.stride, easeInOut(k)), lift: Math.sin(k * Math.PI) * style.lift };
-    }
+        gaitYaw += clamp(turn - gaitYaw, -9 * dt, 9 * dt);
+        gaitPhase = (gaitPhase + dt * speed * style.duty / (2 * stride)) % 1;
+        const hipYaw = clamp(gaitYaw, -0.95, 0.95) * 0.85;
+        const cos = Math.cos(hipYaw);
+        const sin = Math.sin(hipYaw);
 
-    function poseGait(dt, opts) {
-        const speed = Math.max(0, opts.moveSpeed || 0);
-        const style = gaitStyle(speed);
-        const motion = clamp01(speed / 0.9);
-        let moveX = opts.moveX || 0;
-        let moveZ = opts.moveZ ?? (moveX ? 0 : 1);
-        const magnitude = Math.hypot(moveX, moveZ) || 1;
-        moveX /= magnitude;
-        moveZ /= magnitude;
-        const lateral = Math.abs(moveX) > 0.45 && Math.abs(moveX) > Math.abs(moveZ) + 0.15;
-        const backpedal = moveZ < -0.45 && Math.abs(moveZ) > Math.abs(moveX) + 0.15;
-        // The torso leans into the direction of travel but keeps facing forward while strafing.
-        const lean = style.lean * motion * (backpedal ? -0.25 : lateral ? 0.35 : 1);
-        const stride = style.stride * motion * (backpedal ? 0.72 : 1);
-
-        gaitPhase = (gaitPhase + dt * Math.PI * 2 * style.cadence * Math.max(0.55, motion)) % (Math.PI * 2);
-        const cycle = gaitPhase / (Math.PI * 2);
-
-        for (const side of ['L', 'R']) {
-            const phase = (cycle + (side === 'L' ? 0 : 0.5)) % 1;
-            const step = legCycle(phase, { ...style, stride });
-            // Crossing step: the trailing leg crosses behind the lead leg, torso still forward.
-            const cross = lateral ? (side === 'L' ? -0.09 : 0.035) * Math.abs(moveX) : 0;
-            tgt[`step${side}X`] = step.along * (lateral ? Math.sign(moveX) * 1.25 : moveX);
-            tgt[`step${side}Z`] = lateral ? cross : step.along * Math.sign(moveZ || 1);
-            tgt[`step${side}Y`] = ankleY + step.lift * motion;
+        for (let n = 0; n < 2; n++) {
+            const side = n ? 'R' : 'L';
+            const sign = n ? 1 : -1;
+            const phase = (gaitPhase + n * 0.5) % 1;
+            let along;
+            let lift = 0;
+            let heel = 0;
+            let pitch = 0;
+            if (phase < style.duty) {
+                const k = phase / style.duty;
+                along = lerp(0.85, -1.15, k) * stride;
+                heel = 0.09 * Math.pow(clamp01((k - 0.5) / 0.5), 2.4) * Math.min(1, stride / 0.3);
+                pitch = -0.3 * clamp01(1 - k * 6) * Math.min(1, stride / 0.3);
+            } else {
+                const k = (phase - style.duty) / (1 - style.duty);
+                // Leaves and lands already moving with the ground, so the foot is drawn back into its landing.
+                const carry = 0.4 * -2 * (1 - style.duty) / style.duty;
+                const k2 = k * k;
+                const k3 = k2 * k;
+                along = ((2 * k3 - 3 * k2 + 1) * -1.15 + (k3 - 2 * k2 + k) * carry + (3 * k2 - 2 * k3) * 0.85 + (k3 - k2) * carry) * stride;
+                lift = Math.sin(Math.pow(Math.min(1, k * 1.02), 0.8) * Math.PI) * style.lift;
+                heel = 0.09 * clamp01(1 - k * 3) * Math.min(1, stride / 0.3);
+                pitch = (0.55 * Math.sin(clamp01(k * 1.5) * Math.PI) - 0.3 * clamp01(k * 3 - 2)) * Math.min(1, stride / 0.3);
+            }
+            if (backward) { heel *= 0.4; pitch *= -0.4; }
+            tgt[`step${side}X`] = sign * (track * cos - hipWidth) + mx * along;
+            tgt[`step${side}Z`] = -sign * track * sin + mz * along;
+            tgt[`lift${side}`] = lift + Math.max(0, -pitch) * 0.075;
+            tgt[`heel${side}`] = heel;
+            tgt[`toe${side}`] = hipYaw * 1.05 + sign * 0.08;
+            footPitch[side] = pitch;
         }
-        // Weight rides ahead of the feet when backpedalling, over them when sprinting.
-        tgt.bodyY = legH - 0.02 - 0.03 * motion * (style.lean > 0.2 ? 1 : 0) + Math.sin(gaitPhase * 2) * style.bounce * motion;
-        tgt.bodyZ = backpedal ? 0.05 * motion : -0.02 * style.lean * 4 * motion;
-        tgt.bodySide = lateral ? moveX * 0.03 * motion : 0;
-        tgt.upperX = lean + Math.sin(gaitPhase * 2) * 0.015 * motion;
-        tgt.upperZ = lateral ? -moveX * style.lean * 0.5 * motion : Math.sin(gaitPhase) * 0.03 * motion;
-        tgt.upperY = lateral ? 0 : -Math.sin(gaitPhase) * 0.07 * motion;
-        tgt.headX = -lean * 0.45 + (backpedal ? -0.02 : 0);
-        tgt.headY = lateral ? moveX * 0.14 * motion : Math.sin(gaitPhase) * 0.03 * motion;
 
-        const swing = Math.sin(gaitPhase) * style.swing * motion * (backpedal ? -1 : 1);
-        tgt.armRX = -0.42 + swing * 0.55 - 0.1 * motion;
-        tgt.armRY = 0.2 + 0.08 * motion;
-        tgt.armRZ = -0.16 - 0.05 * motion;
-        tgt.armLX = -0.5 - swing * 0.55 + 0.12 * motion * (backpedal ? 1 : 0);
-        tgt.armLY = 0.3 + 0.06 * motion;
-        tgt.armLZ = 0.08;
-        tgt.swordX = -0.42 + swing * 0.3;
-        tgt.shieldY = 0.42 - 0.06 * motion;
+        const wave = Math.cos(gaitPhase * Math.PI * 2);                                    // +1 as the shield-side foot lands
+        const stance = (gaitPhase - style.duty / 2) * Math.PI * 2;                         // 0 at mid-stance of that foot
+        const fast = clamp01((speed - (isBoss ? 1.9 : 2)) / (isBoss ? 1.3 : 1.8));
+        const sprinting = !isBoss && !legsOnly ? clamp01((speed - 4.6) / 1.2) * clamp01(mz * 1.5) : 0;
+        if (!legsOnly) {
+            const bodyKeys = GROUPS.torso;
+            const carry = backward ? 0 : fast;
+            for (const keys of [bodyKeys, GROUPS.arm, GROUPS.blade]) {
+                for (let i = 0; i < keys.length; i++) {
+                    const n = keys[i];
+                    tgt[n] = lerp(lerp(S.walk[n], S.run[n], carry), S.sprint[n], sprinting);
+                }
+            }
+            tgt.bodyY = lerp(lerp(S.walk.bodyY, S.run.bodyY, carry), S.sprint.bodyY, sprinting);
+            if (backward) tgt.upperX -= 0.1;
+        }
+        const power = Math.min(1, stride / 0.36);
+        tgt.bodyY -= Math.cos(stance * 2) * style.bounce;
+        tgt.bodyX = -Math.cos(stance) * style.sway;
+        tgt.hipX = 0.06 + 0.08 * fast;
+        tgt.hipY = hipYaw + wave * 0.17 * power * mz;
+        tgt.hipZ = -Math.cos(stance) * (isBoss ? 0.075 : 0.05);
+        const arms = legsOnly ? 0.25 : 1;
+        tgt.upperY += (hipYaw * 0.05 - wave * (isBoss ? 0.12 : 0.11) * power) * arms;
+        tgt.upperZ += (Math.cos(stance) * (isBoss ? 0.06 : 0.025) - mx * (0.05 + 0.05 * fast)) * arms;
+        tgt.upperX += Math.cos(stance * 2 - 0.7) * (isBoss ? 0.03 : 0.018) * power * arms;
+        tgt.headY = clamp(-tgt.upperY * 0.85, -0.6, 0.6);
+        tgt.headZ = -tgt.upperZ * 0.7;
+        tgt.headX -= Math.cos(stance * 2 - 1.1) * 0.02 * power * arms;
+        // Arms swing against the legs; the blade follows its hand a beat late.
+        const pump = (isBoss ? 0.07 : 0.06 + 0.09 * sprinting) * power * arms;
+        tgt.handRZ += wave * pump;
+        tgt.handRY += Math.cos(stance * 2 - 0.9) * 0.02 * power * arms;
+        tgt.handLZ -= wave * pump * 0.5;
+        tgt.handLY += Math.cos(stance * 2 - 0.9) * 0.015 * power * arms;
+        tgt.bladeX += Math.cos(stance * 2 - 1.8) * 0.05 * power * arms;
+        tgt.bladeY -= wave * 0.06 * power * arms;
     }
 
-    // ---------------------------------------------------------------- idle & guard
+    // ---------------------------------------------------------------- idle
 
-    function poseIdle(t) {
-        const b = Math.sin(t * 2.15 * tempo);
-        const sway = Math.sin(t * 1.25 * tempo) * 0.05;
-        const drift = Math.sin(t * 0.75 * tempo);
-        const braced = isBoss ? 1 : 0;
-        tgt.bodyY = GUARD.bodyY + b * 0.014 - 0.02 * braced;
-        tgt.bodyZ = b * 0.006;
-        tgt.upperX = GUARD.upperX + b * 0.02 + 0.1 * braced;
-        tgt.upperY = GUARD.upperY + drift * 0.03;
-        tgt.upperZ = sway * 0.03;
-        tgt.headY = drift * 0.12;
-        tgt.headX = GUARD.headX + Math.sin(t * 1.6 * tempo) * 0.03 + 0.05 * braced;
-        tgt.headZ = sway * 0.02;
-        tgt.armRX = GUARD.armRX + b * 0.03 + sway * 0.12 - 0.05 * braced;
-        tgt.armRY = GUARD.armRY + sway * 0.06;
-        tgt.armRZ = GUARD.armRZ + sway * 0.05 - 0.05 * braced;
-        tgt.swordX = GUARD.swordX - b * 0.05;
-        tgt.swordZ = GUARD.swordZ + sway * 0.3;
-        tgt.armLX = GUARD.armLX - b * 0.02 - 0.1 * braced;
-        tgt.armLY = GUARD.armLY + sway * 0.04;
-        tgt.armLZ = GUARD.armLZ + 0.06 * braced;
-        tgt.shieldY = GUARD.shieldY - 0.04 * braced;
+    let life = isBoss ? 1.7 : 0;       // runs through every state, so breathing never restarts
+    const bump = (at, from, length) => { const k = clamp01((at - from) / length); return Math.sin(k * Math.PI) ** 2; };
+
+    function breathe(amount) {
+        const b = Math.sin(life * 2.05 * tempo);
+        tgt.upperX += b * (isBoss ? 0.032 : 0.016) * amount;
+        tgt.bodyY += b * (isBoss ? 0.009 : 0.006) * amount;
+        tgt.handRY += b * (isBoss ? 0.016 : 0.009) * amount;
+        tgt.handLY += b * (isBoss ? 0.016 : 0.009) * amount;
+        tgt.headX -= b * (isBoss ? 0.02 : 0.01) * amount;
     }
 
-    // ---------------------------------------------------------------- states
+    function poseIdle() {
+        setPose(GUARD);
+        breathe(1);
+        const shift = Math.sin(life * 0.83 * tempo);
+        const slow = Math.sin(life * 0.47 * tempo + 1);
+        tgt.bodyX += shift * (isBoss ? 0.035 : 0.02);
+        tgt.hipZ += shift * (isBoss ? 0.05 : 0.035);
+        tgt.upperZ -= shift * (isBoss ? 0.045 : 0.025);
+        tgt.upperY += slow * (isBoss ? 0.07 : 0.045);
+        tgt.headY += slow * (isBoss ? -0.02 : 0.03);
+        if (isBoss) {
+            // He tests the weight of the sword, lets it drop, and rolls his neck while he looks at you.
+            const at = life % 7.4;
+            const heft = bump(at, 1.8, 1.5);
+            const crack = bump(at, 4.6, 0.9) - bump(at, 5.3, 1.1);
+            tgt.handRY += heft * 0.16;
+            tgt.bladeX += heft * 0.5;
+            tgt.bladeY -= heft * 0.35;
+            tgt.upperY += heft * 0.1;
+            tgt.headZ += crack * 0.3;
+            tgt.headX -= Math.abs(crack) * 0.08;
+            tgt.upperZ += crack * 0.05;
+            tgt.handLY -= crack * 0.03;
+        } else {
+            // Small readiness habits: a turn of the wrist, a shield brought back up, a bounce on the toes.
+            const at = life % 8.2;
+            const wrist = bump(at, 2.6, 1.0);
+            const raise = bump(at, 5.4, 0.9);
+            tgt.bladeX += wrist * 0.5;
+            tgt.bladeY -= wrist * 0.55;
+            tgt.bladeZ += wrist * 1.1;
+            tgt.handRY += wrist * 0.05;
+            tgt.handLY += raise * 0.06;
+            tgt.handLZ += raise * 0.03;
+            tgt.bodyY -= raise * 0.025;
+            tgt.heelR += raise * 0.02;
+        }
+    }
+
+    // ---------------------------------------------------------------- one-off states
 
     function poseRoll(p) {
-        // Forward somersault: +2π about the hips so the top of the body tumbles toward +Z.
-        const turn = easeInOut(clamp01((p - 0.04) / 0.86));
-        const tuck = Math.sin(clamp01((p - 0.02) / 0.86) * Math.PI);
-        tgt.spinX = Math.PI * 2 * turn;
-        tgt.pivot = rollPivot;
-        tgt.bodyY = legH - 0.075 * tuck;                 // hips ride near the pivot while tucked
-        tgt.upperX = 0.16 + 1.0 * tuck;                  // torso curls into the ball
-        tgt.headX = 0.1 + 0.45 * tuck;
-        tgt.armRX = -0.42 - 1.5 * tuck;
-        tgt.armRY = 0.2 + 0.45 * tuck;
-        tgt.armLX = -0.42 - 1.5 * tuck;
-        tgt.armLY = 0.3 - 0.75 * tuck;
-        tgt.swordX = -0.4 - 1.0 * tuck;
-        tgt.swordZ = 0.12 + 0.3 * tuck;
-        tgt.legLX = -1.62 * tuck;
-        tgt.legRX = -1.5 * tuck;
-        tgt.kneeFL = 1.0 + 1.35 * tuck;
-        tgt.kneeFR = 1.0 + 1.25 * tuck;
-        tgt.freeLegs = 1 - clamp01((p - 0.84) / 0.12);
-        tgt.capeX = 0.7 * tuck + 0.25;
-        tgt.tabX = -0.5 * tuck;
-        tgt.blobOp = 0.42 * (1 - 0.6 * tuck);
-        // Landing: soak the last of the tumble into the knees.
-        const land = clamp01((p - 0.86) / 0.14);
-        tgt.bodyY -= 0.06 * Math.sin(land * Math.PI);
-        tgt.upperX = lerp(tgt.upperX, 0.3, land);
+        // Dive over the shoulder, a tight ball that turns on the floor, up onto the feet and into the guard.
+        const into = easeInOut(clamp01(p / 0.24));
+        const out = easeInOut(clamp01((p - 0.66) / 0.3));
+        const ball = into * (1 - out);
+        mix(GUARD, S.tuck, ball);
+        tgt.spinX = Math.PI * 2 * easeInOutSine(clamp01((p - 0.06) / 0.8));
+        tgt.pivot = lerp(0.88, 0.44, ball);
+        tgt.bodyY = tgt.pivot - lerp(0.88 - GUARD.bodyY, 0.2, ball);
+        tgt.freeLegs = p < 0.76 ? 1 : 0;
+        const land = clamp01((p - 0.76) / 0.24);
+        tgt.bodyY -= 0.11 * Math.sin(land * Math.PI);
+        tgt.upperX += 0.28 * Math.sin(land * Math.PI);
     }
 
-    function poseBackstep(p) {
-        // Quick backward hop: push off, small foot lift, land with a knee dip.
-        const hop = Math.sin(clamp01(p / 0.55) * Math.PI);
-        const lift = Math.sin(clamp01(p / 0.62) * Math.PI);
-        const land = clamp01((p - 0.6) / 0.4);
-        tgt.bodyY = legH - 0.02 + hop * 0.05 - 0.075 * Math.sin(land * Math.PI) * weight;
-        tgt.bodyZ = 0.02 + 0.06 * hop;
-        tgt.stepLZ = 0.105 - 0.16 * hop;
-        tgt.stepRZ = -0.105 - 0.14 * hop;
-        tgt.stepLY = ankleY + lift * 0.11;
-        tgt.stepRY = ankleY + lift * 0.07;
-        tgt.upperX = 0.02 - 0.06 * hop + 0.14 * land;
-        tgt.armRX = -0.34 - 0.12 * hop;
-        tgt.armLX = -0.54 - 0.3 * hop;
-        tgt.armLY = 0.32 + 0.16 * hop;
-        tgt.shieldY = 0.42 + 0.1 * hop;
-        tgt.headX = -0.03 - 0.06 * hop;
-        tgt.capeX = -0.35 * hop;
-        tgt.tabX = 0.3 * hop;
-    }
-
-    function poseKnockdown(p) {
-        // 0–0.22 thrown back and falls on the back, 0.22–0.6 lies, 0.6–1.0 rolls up to stand.
-        const fall = easeOut(clamp01(p / 0.22));
-        const lie = clamp01((p - 0.2) / 0.22);
-        const rise = easeInOutCubic(clamp01((p - 0.6) / 0.36));
-        tgt.spinX = -Math.PI / 2 * fall * (1 - rise);
-        tgt.bodyY = legH - 0.09 * fall * (1 - rise);
-        tgt.bodyZ = 0.18 * fall * (1 - rise);            // spine lifted clear of the floor while lying
-        tgt.upperX = -0.34 * fall * (1 - lie) + 0.06 * lie * (1 - rise) + 0.55 * Math.sin(rise * Math.PI);
-        tgt.headX = (-0.3 * fall * (1 - lie) + 0.14 * lie) * (1 - rise) + 0.3 * rise;
-        tgt.upperY = 0.12 * fall * (1 - rise);
-        tgt.armRX = lerp(-0.34, -0.15, fall) + 0.2 * rise;
-        tgt.armRY = 0.18 + 0.2 * fall;
-        tgt.armRZ = -0.14 - 1.15 * fall * (1 - rise);
-        tgt.armLX = lerp(-0.54, -0.2, fall) + 0.25 * rise;
-        tgt.armLZ = 0.08 + 1.0 * fall * (1 - rise);
-        tgt.swordX = -0.34 - 0.5 * fall * (1 - rise);
-        tgt.legLX = -1.15 * fall + 1.0 * rise;
-        tgt.legRX = -1.05 * fall + 0.9 * rise;
-        tgt.kneeFL = 1.0 + 0.85 * fall - 0.5 * rise;
-        tgt.kneeFR = 1.0 + 0.9 * fall - 0.5 * rise;
-        tgt.freeLegs = 1 - clamp01((p - 0.82) / 0.14);
-        tgt.capeX = 0.5 * fall;
-        tgt.blobOp = 0.42 * (1 - 0.6 * fall * (1 - rise));
-    }
-
-    function poseStanceBreak(t, p) {
-        // Poise break: drop onto one knee, sword tip planted, head bowed, slow heave; rise late.
-        const drop = easeOut(clamp01(p / 0.18));
-        const rise = easeInOutCubic(clamp01((p - 0.85) / 0.15));
-        const kneel = drop * (1 - rise);
-        const heave = Math.sin(t * 2.6 * tempo) * 0.035 * kneel;
-        tgt.bodyY = legH - 0.275 * kneel;
-        tgt.bodyZ = -0.04 * kneel;
-        tgt.upperX = 0.06 + 0.3 * kneel + heave;
-        tgt.upperY = -0.1 * kneel;
-        tgt.headX = -0.03 + 0.42 * kneel + heave * 0.5;
-        tgt.armRX = -0.34 - 1.05 * kneel + heave;
-        tgt.armRY = 0.18 - 0.1 * kneel;
-        tgt.armRZ = -0.14 - 0.06 * kneel;
-        tgt.swordX = -0.34 + 2.2 * kneel;
-        tgt.swordZ = 0.12 - 0.1 * kneel;
-        tgt.armLX = -0.54 - 0.5 * kneel;
-        tgt.armLY = 0.32 - 0.1 * kneel;
-        tgt.shieldY = 0.42 - 0.15 * kneel;
-        // Right leg kneels flat on the floor, left foot stays planted in front.
-        tgt.legLX = -1.1 * kneel;
-        tgt.legRX = 0.15 * kneel;
-        tgt.kneeFL = 1.35 * kneel;
-        tgt.kneeFR = 1.02 + 0.45 * kneel;
-        tgt.ankleFR = 1.2 * kneel;
-        tgt.freeLegs = 1 - clamp01((p - 0.82) / 0.14);
-        tgt.stepLZ = 0.105 + 0.12 * kneel;
-        tgt.stepRZ = -0.105 - 0.1 * kneel;
-        tgt.capeX = -0.3 * kneel;
-        tgt.tabX = 0.35 * kneel;
-        tgt.blobOp = 0.42 - 0.08 * kneel;
-    }
-
-    function poseRoar(t, p) {
-        // Gather 0–0.3, then chest out, arms flung wide, head back, low tremble; settle late.
-        const gather = easeOut(clamp01(p / 0.3));
-        const release = easeOut(clamp01((p - 0.3) / 0.22));
-        const settle = easeInOut(clamp01((p - 0.82) / 0.18));
-        const roar = release * (1 - settle);
-        const tremble = Math.sin(t * 6.2 * tempo) * 0.014 * roar;
-        tgt.bodyY = legH - 0.19 * gather * (1 - release) - 0.045 * roar;
-        tgt.bodyZ = -0.06 * gather * (1 - release);
-        tgt.upperX = 0.34 * gather * (1 - release) - 0.3 * roar + tremble;
-        tgt.upperY = 0.1 * gather * (1 - release);
-        tgt.upperZ = tremble * 0.6;
-        tgt.headX = 0.2 * gather * (1 - release) - 0.3 * roar + tremble;
-        tgt.armRX = -0.34 - 0.2 * roar - 0.35 * gather * (1 - release);
-        tgt.armRY = 0.2 * roar;
-        tgt.armRZ = -0.14 + 1.15 * roar;
-        tgt.swordX = -0.34 - 0.5 * roar;
-        tgt.swordZ = 0.3 * roar;
-        tgt.armLX = -0.54 + 0.1 * roar;
-        tgt.armLY = 0.32 - 0.3 * roar;
-        tgt.armLZ = 0.08 - 1.0 * roar;
-        tgt.shieldY = 0.42 - 0.2 * roar;
-        tgt.stepLX = -0.105 - 0.06 * roar;
-        tgt.stepRX = 0.105 + 0.06 * roar;
-        tgt.stepLZ = 0.105 - 0.02 * roar;
-        tgt.stepRZ = -0.105 + 0.04 * roar;
-        tgt.capeX = -0.55 * roar;
-        tgt.tabX = 0.4 * roar;
-        tgt.blobOp = 0.42 + 0.05 * roar;
-    }
-
-    function poseHeal(t, dt, opts) {
-        // Standing flask drink: legs walk when moving, otherwise the planted guard stance.
-        if (Math.max(0, opts.moveSpeed || 0) > 0.3) poseGait(dt, opts);
-        else poseIdle(t);
-        const p = clamp01(opts.progress || 0);
-        const up = p < 0.15 ? easeOut(p / 0.15) : p < 0.75 ? 1 : 1 - easeOut(clamp01((p - 0.75) / 0.25));
-        const gulp = p > 0.2 && p < 0.72 ? Math.sin(t * 7.5) * 0.03 : 0;
-        tgt.armRX = lerp(tgt.armRX, -2.15, up);
-        tgt.armRY = lerp(tgt.armRY, -0.5, up);
-        tgt.armRZ = lerp(tgt.armRZ, -0.3, up);
-        tgt.swordX = lerp(tgt.swordX, -1.5, up);        // blade laid back along the forearm
-        tgt.swordZ = lerp(tgt.swordZ, 0.55, up);
-        tgt.headX = lerp(tgt.headX, -0.36 + gulp, up);
-        tgt.upperX = lerp(tgt.upperX, -0.1, up);
-        tgt.upperY = lerp(tgt.upperY, 0.08, up);
-        tgt.armLX = lerp(tgt.armLX, -0.72, up);
-        tgt.armLY = lerp(tgt.armLY, 0.24, up);
-        tgt.shieldY = lerp(tgt.shieldY, 0.3, up);
-        tgt.bodyZ = lerp(tgt.bodyZ, -0.03, up);
-        tgt.bodyY -= 0.015 * up;
-    }
-
-    function poseDead(p) {
-        const fall = easeOutCubic(clamp01(p * 1.15));
-        const bounce = p > 0.85 ? Math.sin(((p - 0.85) / 0.15) * Math.PI) * 0.05 : 0;
-        tgt.spinX = -Math.PI / 2 * fall;
-        tgt.bodyY = legH * (1 - fall * 0.78) + bounce * 0.3;
-        tgt.bodyZ = 0.17 * fall;                 // spine rests on the floor plane
-        tgt.upperX = 0.3 * fall;
-        tgt.legLX = 0.06 * fall;
-        tgt.legRX = 0.05 * fall;
-        tgt.kneeFL = 1.0 - 0.82 * fall;          // legs sprawl out flat
-        tgt.kneeFR = 1.0 - 0.78 * fall;
-        tgt.freeLegs = clamp01(fall * 3);
-        tgt.armRZ = -0.7 * fall;
-        tgt.armLZ = 0.55 * fall;
-        tgt.armRX = -0.45 * fall;
-        tgt.headX = 0.45 * fall;
-        tgt.capeX = 0.3 * fall;
-        tgt.blobOp = 0.42 * (1 - fall * 0.55);
-    }
-
-    function poseBlock(t) {
-        const brace = Math.sin(t * 8.5) * 0.008;
-        mixKeys(GUARD, {
-            armLX: -1.28 + brace, armLY: 0.42, armLZ: 0.06,
-            shieldX: -0.16, shieldY: 0.52,
-            armRX: -0.34, armRY: 0.55, armRZ: -0.3, swordX: 0.55, swordZ: -0.4,
-            upperX: 0.16, upperY: 0.12, upperZ: brace * 0.5, headX: 0.05,
-            bodyY: legH - 0.075 * weight, bodyZ: -0.03,
-            stepLX: -0.13, stepLZ: 0.16, stepRX: 0.13, stepRZ: -0.16, stepRY: 0.1,
-        }, 1);
-    }
-
-    function poseParry(p) {
-        const sweep = Math.sin(clamp01(p) * Math.PI);
-        mixKeys(GUARD, {
-            armLX: -0.95 - sweep * 0.75, armLY: 0.3 + sweep * 1.15, armLZ: 0.08 + sweep * 0.2,
-            shieldX: -0.1 - sweep * 0.2, shieldY: 0.5 + sweep * 0.25,
-            upperX: 0.06, upperY: sweep * 0.34,
-            headY: sweep * 0.16,
-            armRX: -0.34 - sweep * 0.1, armRY: 0.18 + sweep * 0.2,
-            bodyY: legH - 0.02 - sweep * 0.02, bodyZ: -0.02 * sweep,
-            stepLZ: 0.105 + 0.06 * sweep, stepRZ: -0.105 - 0.04 * sweep,
-        }, 1);
-    }
-
-    function poseStagger(p) {
-        // One damped jolt: a single impulse that decays, then settles back into the guard.
-        const impulse = Math.sin(clamp01(p * 1.15) * Math.PI) * (1 - 0.35 * clamp01(p));
-        const settle = p > 0.55 ? Math.sin(((p - 0.55) / 0.45) * Math.PI) * 0.055 : 0;
-        mixKeys(GUARD, {
-            upperX: 0.06 - 0.42 * impulse + settle * 0.4,
-            upperZ: 0.24 * impulse,
-            headX: -0.03 - 0.4 * impulse + settle * 0.4,
-            headZ: -0.1 * impulse,
-            armRZ: -0.14 - 0.5 * impulse,
-            armLZ: 0.08 + 0.45 * impulse,
-            armRX: -0.34 - 0.3 * impulse,
-            armLX: -0.54 - 0.25 * impulse,
-            swordX: -0.34 + 0.3 * impulse,
-            bodyY: legH - 0.02 - 0.06 * impulse * weight,
-            bodyZ: -0.07 * impulse,
-            stepLZ: 0.105 + 0.04 * impulse,
-            stepRZ: -0.105 - 0.11 * impulse,
-        }, 1);
-    }
-
-    function poseGuardbroken(t, p) {
-        // Guard knocked open and reeling: two slow damped swings, no fast buzz.
-        const fade = 1 - clamp01(p) * 0.35;
-        const reel = Math.sin(clamp01(p) * Math.PI * 2.2) * fade;
-        mixKeys(GUARD, {
-            upperX: 0.06 - 0.4 - reel * 0.1,
-            upperZ: reel * 0.34,
-            headX: -0.03 - 0.45 + reel * 0.1,
-            headZ: -reel * 0.16,
-            armRZ: -0.14 - 1.05 - reel * 0.12,
-            armLZ: 0.08 + 1.0 + reel * 0.12,
-            armRX: -0.54,
-            armLX: -0.74,
-            swordX: -0.34 + 0.4 * fade,
-            bodyY: legH - 0.02 - 0.075 * weight - Math.abs(reel) * 0.02,
-            bodyZ: -0.06 - reel * 0.03,
-            stepLX: -0.16, stepLZ: 0.12, stepRX: 0.14, stepRZ: -0.17,
-            capeX: 0.25 * fade,
-        }, 1);
+    function poseHeal(dt, opts, p) {
+        const walking = Math.max(0, opts.moveSpeed || 0) > 0.3;
+        if (walking) poseGait(dt, opts);
+        else { setPose(GUARD); breathe(0.6); }
+        const up = p < 0.2 ? easeInOut(p / 0.2) : p < 0.72 ? 1 : 1 - easeInOut(clamp01((p - 0.72) / 0.28));
+        const drink = bump(p, 0.24, 0.44);
+        toward(GROUPS.arm, S.heal, up);
+        toward(GROUPS.blade, S.heal, up);
+        toward(GROUPS.torso, S.heal, up);
+        tgt.headX -= 0.2 * drink;
+        tgt.upperX -= 0.07 * drink;
+        tgt.handRY += 0.03 * drink + Math.sin(life * 9) * 0.005 * drink;
+        // The empty flask is shaken off and the shoulders drop: the breath after the drink.
+        const relief = bump(p, 0.7, 0.3);
+        tgt.bodyY -= 0.03 * relief;
+        tgt.upperX += 0.08 * relief;
+        flask.visible = up > 0.25;
     }
 
     function poseVictory(t) {
-        const hop = Math.abs(Math.sin(t * 3.2));
-        mixKeys(GUARD, {
-            armRX: Math.PI - 0.3 + Math.sin(t * 3.2) * 0.12, armRY: 0.05, armRZ: -0.18,
-            swordX: 0.4, swordZ: 0,
-            armLX: -0.5, armLY: 0.3,
-            bodyY: legH - 0.01 + hop * 0.05 * weight,
-            upperX: -0.05, upperY: 0.02, headX: -0.18,
-            stepLX: -0.12, stepLZ: 0.08, stepRX: 0.12, stepRZ: -0.08,
-            capeX: -0.2 * hop,
-        }, 1);
+        if (t < 2.4) mix(GUARD, S.salute, easeInOut(clamp01((t - 0.8) / 1.2)));
+        else mix(S.salute, S.raised, easeInOut(clamp01((t - 2.8) / 1.1)));
+        breathe(1.2);
     }
 
-    // ---------------------------------------------------------------- leg solving
+    // ---------------------------------------------------------------- feet
 
-    let tgt = rig._tgt;
-    let last = rig._last;
-    let gaitPhase = 0;
+    const feet = {
+        L: { x: 0, z: 0, wx: 0, wz: 0, yaw: 0, fromX: 0, fromZ: 0, fromYaw: 0, fromLift: 0, lift: 0, t: 1, time: 0.2, height: 0, offX: 0, offZ: 0, offLift: 0 },
+        R: { x: 0, z: 0, wx: 0, wz: 0, yaw: 0, fromX: 0, fromZ: 0, fromYaw: 0, fromLift: 0, lift: 0, t: 1, time: 0.2, height: 0, offX: 0, offZ: 0, offLift: 0 },
+    };
+    let planted = false;     // false until the feet have a place in the world
+    let footMode = 'stand';
+    let footBlend = 0;
 
-    /** Foot-IK angles: the ankle lands on (stepX, stepY, stepZ) with a level sole. */
-    function legAngles(side) {
-        const dx = tgt[`step${side}X`] + (side === 'L' ? -widenX : widenX);
-        const dz = tgt[`step${side}Z`] + (side === 'L' ? widenZ : -widenZ);
-        const dy = tgt.bodyY - tgt[`step${side}Y`];
-        const vertical = Math.hypot(dx, dy);
-        const reach = clamp(Math.hypot(vertical, dz), 0.10, maxReach);
-        const knee = Math.PI - Math.acos(clamp((thigh * thigh + shin * shin - reach * reach) / (2 * thigh * shin), -1, 1));
-        const hip = -Math.atan2(dz, vertical) - Math.acos(clamp((thigh * thigh + reach * reach - shin * shin) / (2 * thigh * reach), -1, 1));
-        const lateral = Math.atan2(dx, dy);
-        return { hip, knee, ankle: -hip - knee - tgt.bodyX, lateral };
+    /**
+     * Where each foot really is. Walking follows the gait; every other grounded state keeps the soles where they
+     * stand in the world and takes a proper step when the stance has moved too far away from them.
+     */
+    function placeFeet(state, moving, dt) {
+        const heading = root.rotation.y;
+        const cos = Math.cos(heading);
+        const sin = Math.sin(heading);
+        const folded = tgt.freeLegs > 0.5 || rig._freeAmt > 0.6;
+        // Gait and hops place the feet relative to the body; the last footprint fades out of them.
+        const mode = folded ? 'fold' : state === 'backstep' ? 'hop' : moving ? 'gait' : 'stand';
+        const entered = mode !== footMode;
+        footMode = mode;
+        footBlend = entered ? 1 : Math.max(0, footBlend - dt / 0.17);
+        for (let n = 0; n < 2; n++) {
+            const side = n ? 'R' : 'L';
+            const f = feet[side];
+            const other = feet[n ? 'L' : 'R'];
+            const gx = (n ? hipWidth : -hipWidth) + tgt[`step${side}X`];
+            const gz = tgt[`step${side}Z`];
+            const yaw = tgt[`toe${side}`];
+            // This foot's old world position, seen from where the body is now.
+            const ox = (f.wx - root.position.x) / scale;
+            const oz = (f.wz - root.position.z) / scale;
+            const seenX = ox * cos - oz * sin;
+            const seenZ = ox * sin + oz * cos;
+            if (!planted) {
+                f.x = gx; f.z = gz; f.lift = tgt[`lift${side}`]; f.yaw = yaw; f.t = 1;
+            } else if (mode !== 'stand') {
+                if (entered) { f.offX = seenX - gx; f.offZ = seenZ - gz; f.offLift = f.lift - tgt[`lift${side}`]; f.fromYaw = f.yaw - yaw; }
+                const k = footBlend * footBlend * (3 - 2 * footBlend);
+                f.x = gx + f.offX * k;
+                f.z = gz + f.offZ * k;
+                f.lift = Math.max(0, tgt[`lift${side}`] + f.offLift * k);
+                f.yaw = yaw + f.fromYaw * k;
+                f.t = 1;
+            } else {
+                f.x = seenX;
+                f.z = seenZ;
+                const gap = Math.hypot(gx - f.x, gz - f.z);
+                if (f.t >= 1) {
+                    const due = gap > 0.055 || Math.abs(yaw - f.yaw) > 0.7;
+                    if (f.lift > 0.015 || gap > 0.3 || (due && other.t >= 0.72)) {
+                        f.t = 0;
+                        f.time = state === 'attack' || state === 'stagger' || state === 'parry' ? (isBoss ? 0.17 : 0.11) : isBoss ? 0.27 : 0.17;
+                        f.fromX = f.x; f.fromZ = f.z; f.fromYaw = f.yaw; f.fromLift = f.lift;
+                        f.height = clamp(0.02 + gap * 0.22, 0.02, 0.065);
+                    }
+                }
+                if (f.t < 1) {
+                    f.t = Math.min(1, f.t + dt / f.time);
+                    const k = easeInOutSine(f.t);
+                    f.x = lerp(f.fromX, gx, k);
+                    f.z = lerp(f.fromZ, gz, k);
+                    f.yaw = lerp(f.fromYaw, yaw, k);
+                    f.lift = f.fromLift * (1 - k) + Math.sin(f.t * Math.PI) * f.height;
+                } else f.lift = 0;
+                const stretch = Math.hypot(gx - f.x, gz - f.z);
+                if (stretch > 0.42) { const k = 0.42 / stretch; f.x = gx + (f.x - gx) * k; f.z = gz + (f.z - gz) * k; }
+            }
+            f.wx = root.position.x + (f.x * cos + f.z * sin) * scale;
+            f.wz = root.position.z + (-f.x * sin + f.z * cos) * scale;
+        }
+        gaitOn = moving;
+        planted = true;
     }
 
-    /** Blend the grounded IK stance with the direct leg chain used by tuck states. */
-    function applyLegs() {
+    /** Points of the body that can touch the floor, with their thickness. */
+    const touch = [
+        [head, 0, 0.02, 0, 0.13], [upper, 0, 0.5, -0.1, 0.09], [upper, 0, 0.2, -0.08, 0.09], [upper, 0, 0.4, 0.1, 0.09], [body, 0, -0.03, 0, 0.17], [upper, 0, -0.2, 0.1, 0.04],
+        [limbs.armL, 0, 0, 0, 0.11], [limbs.armR, 0, 0, 0, 0.11], [elbowL, 0, 0, 0, 0.07], [elbowR, 0, 0, 0, 0.07],
+        [limbs.kneeL, 0, 0, 0.02, 0.075], [limbs.kneeR, 0, 0, 0.02, 0.075], [limbs.footL, 0, -0.03, 0, 0.06], [limbs.footR, 0, -0.03, 0, 0.06],
+        [limbs.footL, 0, -0.06, 0.2, 0.025], [limbs.footR, 0, -0.06, 0.2, 0.025],
+    ];
+    const touchAt = new THREE.Vector3();
+    /** Sets a tumbling or fallen body down on the stone: never through it, never hovering over it. */
+    function restOnFloor() {
+        const down = clamp01(Math.abs(Math.sin(tgt.spinX / 2)) * 6);
+        if (down <= 0) return;
+        root.updateWorldMatrix(true, false);
+        spin.updateWorldMatrix(false, true);
+        let low = Infinity;
+        for (let i = 0; i < touch.length; i++) {
+            const p = touch[i];
+            touchAt.set(p[1], p[2], p[3]).applyMatrix4(p[0].matrixWorld);
+            low = Math.min(low, (touchAt.y - root.position.y) / scale - p[4]);
+        }
+        spin.position.y -= low * down;
+    }
+
+    const pelvisQ = new THREE.Quaternion();
+    const legQ = new THREE.Quaternion();
+    const footQ = new THREE.Quaternion();
+    const foldQ = new THREE.Quaternion();
+    const tmpQ = new THREE.Quaternion();
+    const euler = new THREE.Euler();
+    const legV = new THREE.Vector3();
+    const FEET_ORDER = 'YXZ';
+
+    /** Lowers the hips until both planted feet are in reach, so a long stance bends the knees instead of sliding. */
+    function hipLimit() {
+        let limit = 10;
+        for (let n = 0; n < 2; n++) {
+            const f = n ? feet.R : feet.L;
+            const heel = n ? tgt.heelR : tgt.heelL;
+            legV.set(n ? hipWidth : -hipWidth, 0, 0).applyQuaternion(pelvisQ);
+            const flat = Math.hypot(f.x - tgt.bodyX - legV.x, f.z - tgt.bodyZ - legV.z);
+            limit = Math.min(limit, ankleY + heel + f.lift + Math.sqrt(Math.max(0.05, maxReach * maxReach - flat * flat)) - legV.y);
+        }
+        return limit;
+    }
+
+    function applyLegs(state) {
         const f = rig._freeAmt;
-        for (const side of ['L', 'R']) {
-            const ik = legAngles(side);
+        for (let n = 0; n < 2; n++) {
+            const side = n ? 'R' : 'L';
+            const foot = n ? feet.R : feet.L;
+            const heel = n ? tgt.heelR : tgt.heelL;
+            legV.set(n ? hipWidth : -hipWidth, 0, 0).applyQuaternion(pelvisQ);
+            legV.set(foot.x - tgt.bodyX - legV.x, ankleY + heel + foot.lift - tgt.bodyY - legV.y, foot.z - tgt.bodyZ - legV.z);
+            legV.applyQuaternion(tmpQ.copy(pelvisQ).invert());
+            const vertical = Math.hypot(legV.x, legV.y);
+            const reach = clamp(Math.hypot(vertical, legV.z), 0.10, maxReach);
+            const kneeIk = Math.PI - Math.acos(clamp((thigh * thigh + shin * shin - reach * reach) / (2 * thigh * shin), -1, 1));
+            const hipIk = -Math.atan2(legV.z, vertical) - Math.acos(clamp((thigh * thigh + reach * reach - shin * shin) / (2 * thigh * reach), -1, 1));
+            const lateral = Math.atan2(legV.x, -legV.y) * (1 - f);
             const fold = tgt[`leg${side}X`];
             const bend = tgt[`kneeF${side}`];
-            const hip = lerp(ik.hip, fold, f);
-            const knee = lerp(ik.knee, bend, f);
-            const ankle = lerp(ik.ankle, -fold - bend + tgt[`ankleF${side}`], f);
-            const lateral = ik.lateral * (1 - f);
-            limbs[`leg${side}`].rotation.set(hip, 0, lateral);
-            limbs[`knee${side}`].rotation.x = knee;
-            limbs[`foot${side}`].rotation.set(ankle, 0, -lateral);
+            const leg = limbs[`leg${side}`];
+            const knee = limbs[`knee${side}`];
+            leg.rotation.set(lerp(hipIk, fold, f), 0, lateral);
+            knee.rotation.x = lerp(kneeIk, bend, f);
+            // Sole orientation is set in the world, then brought back through the leg.
+            const pitch = Math.asin(clamp(heel / 0.17, 0, 0.9)) + (gaitOn ? footPitch[side] * (1 - footBlend) : foot.lift * 2.2);
+            footQ.setFromEuler(euler.set(pitch, foot.yaw, 0, FEET_ORDER));
+            legQ.copy(pelvisQ).multiply(leg.quaternion).multiply(knee.quaternion).invert();
+            footQ.premultiply(legQ);
+            if (f > 0) footQ.slerp(foldQ.setFromEuler(euler.set(-fold - bend + tgt[`ankleF${side}`], 0, 0, 'XYZ')), f);
+            limbs[`foot${side}`].quaternion.copy(footQ);
         }
     }
 
-    const tipAt = new THREE.Vector3();
-    const hiltAt = new THREE.Vector3();
-    const inverseRoot = new THREE.Matrix4();
-    /** Turns the wrist just enough to keep the point above the paving. */
-    function keepBladeAboveFloor() {
-        for (let i = 0; i < 3; i++) {
-            bladeTip.updateWorldMatrix(true, false);
-            inverseRoot.copy(root.matrixWorld).invert();
-            bladeTip.getWorldPosition(tipAt).applyMatrix4(inverseRoot);
-            const low = 0.03 - tipAt.y;
-            if (low <= 0) return;
-            sword.getWorldPosition(hiltAt).applyMatrix4(inverseRoot);
-            const flat = Math.hypot(tipAt.x - hiltAt.x, tipAt.z - hiltAt.z);
-            const turn = Math.min(0.5, low / Math.max(0.35, flat) + 0.02);
-            sword.rotation.x -= turn;
-            bladeTip.updateWorldMatrix(true, false);
-            if (bladeTip.getWorldPosition(tipAt).applyMatrix4(inverseRoot).y < 0.03 - low) sword.rotation.x += turn * 2;
-        }
+    // ---------------------------------------------------------------- arms
+
+    const upperQ = new THREE.Quaternion();
+    const armQ = new THREE.Quaternion();
+    const foreQ = new THREE.Quaternion();
+    const heldQ = new THREE.Quaternion();
+    const shoulderAt = new THREE.Vector3();
+    const reachV = new THREE.Vector3();
+    const elbowWas = { L: new THREE.Vector3(), R: new THREE.Vector3() };
+    const poleV = new THREE.Vector3();
+    const axisX = new THREE.Vector3();
+    const axisY = new THREE.Vector3();
+    const axisZ = new THREE.Vector3();
+    const basis = new THREE.Matrix4();
+    const handAt = new THREE.Vector3();
+    // The sword is modelled along -Y with its edge along X; poses speak of a blade along +Z with its edge along Y.
+    const bladeFrame = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(
+        new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, -1), new THREE.Vector3(-1, 0, 0)));
+
+    /** Two-bone arm: puts the hand on its target with the elbow out and down, or forward when the arm is raised. */
+    function solveArm(side, x, y, z) {
+        const sign = side === 'R' ? 1 : -1;
+        const arm = limbs[`arm${side}`];
+        const elbow = limbs[`elbow${side}`];
+        shoulderAt.copy(arm.position).applyQuaternion(upperQ);
+        reachV.set(x, y, z).sub(shoulderAt);
+        const wanted = reachV.length();
+        const d = clamp(wanted, 0.16, upperArm + foreArm - 0.004);
+        reachV.multiplyScalar(1 / (wanted || 1));
+        const raised = clamp01((y - shoulderAt.y + 0.05) / 0.3);
+        poleV.set(sign * lerp(0.45, 0.6, raised), lerp(-0.55, -0.2, raised), lerp(-0.7, 0.75, raised)).applyQuaternion(upperQ);
+        // The last elbow direction steadies the solve when the arm passes close to its own hint.
+        poleV.addScaledVector(elbowWas[side], 0.5);
+        poleV.addScaledVector(reachV, -poleV.dot(reachV)).normalize();
+        elbowWas[side].copy(poleV);
+        const cosA = clamp((upperArm * upperArm + d * d - foreArm * foreArm) / (2 * upperArm * d), -1, 1);
+        const sinA = Math.sqrt(1 - cosA * cosA);
+        // The bone runs along its own -Y; the hinge folds the forearm toward +Z.
+        axisY.copy(reachV).multiplyScalar(-cosA).addScaledVector(poleV, -sinA);
+        axisZ.copy(reachV).multiplyScalar(sinA).addScaledVector(poleV, -cosA);
+        axisX.crossVectors(axisY, axisZ);
+        armQ.setFromRotationMatrix(basis.makeBasis(axisX, axisY, axisZ));
+        arm.quaternion.copy(tmpQ.copy(upperQ).invert()).multiply(armQ);
+        const bend = Math.PI - Math.acos(clamp((upperArm * upperArm + foreArm * foreArm - d * d) / (2 * upperArm * foreArm), -1, 1));
+        elbow.rotation.set(-bend, 0, 0);
+        foreQ.copy(armQ).multiply(elbow.quaternion);
+        handAt.copy(reachV).multiplyScalar(d).add(shoulderAt);
     }
+
+    function applyArms(dt) {
+        upperQ.copy(upper.quaternion);
+        solveArm('R', tgt.handRX, tgt.handRY, tgt.handRZ);
+        const upright = Math.abs(tgt.spinX) < 0.02;
+        const yaw = springs.bladeY.step(tgt.bladeY, dt);
+        let pitch = springs.bladeX.step(tgt.bladeX, dt);
+        if (upright) {
+            // Point above the paving: solved, not searched, because the hand is already placed.
+            const low = (0.04 - tgt.bodyY - handAt.y) / reach;
+            if (pitch < Math.PI / 2) pitch = Math.max(pitch, Math.asin(clamp(low, -1, 1)));
+        }
+        heldQ.setFromEuler(euler.set(-pitch, yaw, tgt.bladeZ, 'YXZ')).multiply(bladeFrame);
+        sword.quaternion.copy(foreQ).invert().multiply(heldQ);
+
+        solveArm('L', tgt.handLX, tgt.handLY, tgt.handLZ);
+        heldQ.setFromEuler(euler.set(-tgt.shieldX, tgt.shieldY, tgt.shieldZ, 'YXZ'));
+        shield.quaternion.copy(foreQ).invert().multiply(heldQ);
+        // Strapped to the outside of the forearm whichever way the arm turns.
+        shield.position.set(0, 0, isBoss ? 0.1 : 0.085).applyQuaternion(shield.quaternion);
+        shield.position.y -= 0.15;
+    }
+
+    // ---------------------------------------------------------------- body motion and cloth
+
+    const motion = { x: 0, z: 0, yaw: 0, vx: 0, vz: 0, ax: 0, az: 0, spinX: 0, spinY: 0, upperX: 0, upperZ: 0, ready: false };
+    /** Reads how the whole body is really moving, in its own frame. */
+    function readMotion(dt) {
+        const dx = root.position.x - motion.x;
+        const dz = root.position.z - motion.z;
+        const turn = wrapAngle(root.rotation.y - motion.yaw);
+        motion.x = root.position.x;
+        motion.z = root.position.z;
+        motion.yaw = root.rotation.y;
+        if (!motion.ready || Math.hypot(dx, dz) > 1.2 * scale) {
+            // Placed somewhere else (retry, a new fight): forget the old footprints and momentum.
+            motion.ready = true;
+            motion.vx = motion.vz = motion.ax = motion.az = 0;
+            planted = false;
+            return 0;
+        }
+        if (dt <= 0) return 0;
+        const cos = Math.cos(motion.yaw);
+        const sin = Math.sin(motion.yaw);
+        const vx = (dx * cos - dz * sin) / dt / scale;
+        const vz = (dx * sin + dz * cos) / dt / scale;
+        const soft = Math.min(1, dt * 14);
+        motion.ax += ((vx - motion.vx) / dt - motion.ax) * soft;
+        motion.az += ((vz - motion.vz) / dt - motion.az) * soft;
+        motion.vx = vx;
+        motion.vz = vz;
+        return turn / dt;
+    }
+
+    /** A blow lands: the torso gives way along (x, z), in the fighter's own frame, then recovers. */
+    rig.flinch = (x, z, amount = 1) => {
+        const l = Math.hypot(x, z) || 1;
+        springs.hitX.v += (z / l) * 3.4 * amount;
+        springs.hitZ.v -= (x / l) * 3.4 * amount;
+    };
 
     // ---------------------------------------------------------------- frame
 
     rig.pose = function pose(state, t, dt, opts = {}) {
-        tgt = restPose();
-        const dtSafe = clamp(dt || 0, 0, 0.05);
+        const step = clamp(dt || 0, 0, 0.05);
         const progress = clamp01(opts.progress || 0);
+        life += step;
+        const turning = readMotion(step);
+        flask.visible = false;
+        footPitch.L = footPitch.R = 0;
+        let moving = false;
 
         switch (state) {
             case 'run':
-                poseGait(dtSafe, opts);
+                setPose(GUARD);
+                poseGait(step, opts);
+                moving = true;
                 break;
-            case 'attack':
-                poseAttack(opts, t);
-                break;
-            case 'roll':
-                poseRoll(progress);
-                break;
-            case 'backstep':
-                poseBackstep(progress);
-                break;
-            case 'knockdown':
-                poseKnockdown(progress);
-                break;
-            case 'stanceBreak':
-                poseStanceBreak(t, progress);
-                break;
-            case 'roar':
-                poseRoar(t, progress);
-                break;
+            case 'attack': poseAttack(opts, t); break;
+            case 'roll': poseRoll(progress); break;
             case 'heal':
-                poseHeal(t, dtSafe, opts);
-                break;
-            case 'dead':
-                poseDead(progress);
+                poseHeal(step, opts, progress);
+                moving = Math.max(0, opts.moveSpeed || 0) > 0.3;
                 break;
             case 'block':
-                poseBlock(t);
+                setPose(S.block);
+                breathe(0.7);
+                if ((opts.moveSpeed || 0) > 0.3) { poseGait(step, opts, true); moving = true; }
                 break;
-            case 'parry':
-                poseParry(progress);
+            case 'victory': poseVictory(t); break;
+            case 'roar':
+                playTrack(S.roar, progress);
+                {
+                    const shaking = clamp01((progress - 0.34) / 0.08) * clamp01((0.86 - progress) / 0.1);
+                    tgt.upperX += Math.sin(t * 31) * 0.012 * shaking;
+                    tgt.headX += Math.sin(t * 37 + 1) * 0.02 * shaking;
+                    tgt.headZ += Math.sin(t * 23) * 0.03 * shaking;
+                    tgt.handRY += Math.sin(t * 29) * 0.008 * shaking;
+                    tgt.handLY += Math.sin(t * 27 + 2) * 0.008 * shaking;
+                }
                 break;
-            case 'stagger':
-                poseStagger(progress);
+            case 'stanceBreak':
+                playTrack(S.stanceBreak, progress);
+                breathe(1.7 * clamp01(progress * 6) * clamp01((0.95 - progress) * 6));
                 break;
-            case 'guardbroken':
-                poseGuardbroken(t, progress);
+            case 'dead': case 'stagger': case 'guardbroken': case 'parry': case 'backstep': case 'knockdown':
+                playTrack(S[state], progress);
                 break;
-            case 'victory':
-                poseVictory(t);
-                break;
-            default: // idle
-                poseIdle(t);
-                break;
+            default: poseIdle(); break;
         }
-
-        // Heavy fighters settle deeper into the ground in every grounded state.
-        if (isBoss && !TUCK_STATES.has(state)) tgt.bodyY -= 0.075;
 
         // A new state, or the same state started again (the next swing of a chain).
         const restarted = t < rig._lastT - 1e-4 && (state === 'attack' || state === 'stagger' || state === 'roll');
         rig._lastT = t;
         if (state !== rig._prevState || restarted) {
-            rig._easeTime = HARD_STATES.has(state) || HARD_STATES.has(rig._prevState) ? 0.13 : 0.2;
+            rig._easeTime = state === 'victory' ? 0.6 : QUICK.has(state) ? 0.1 : HARD_STATES.has(state) ? (isBoss ? 0.18 : 0.12) : isBoss ? 0.3 : 0.2;
             rig._prevState = state;
             rig._ease = 0;
-            for (let i = 0; i < POSE_KEYS.length; i++) {
-                const k = POSE_KEYS[i];
-                offset[k] = last[k] - tgt[k];
-            }
+            for (let i = 0; i < POSE_KEYS.length; i++) offset[POSE_KEYS[i]] = last[POSE_KEYS[i]] - tgt[POSE_KEYS[i]];
             // Whole turns are not a difference: a finished somersault or spin starts from zero.
-            offset.spinX -= Math.round(offset.spinX / (Math.PI * 2)) * Math.PI * 2;
-            offset.spinY -= Math.round(offset.spinY / (Math.PI * 2)) * Math.PI * 2;
+            for (const k of TURNS) offset[k] -= Math.round(offset[k] / (Math.PI * 2)) * Math.PI * 2;
             offset.pivot = 0;
             offset.freeLegs = 0;
+            // The feet have their own transitions.
+            for (const k of FOOT_KEYS) offset[k] = 0;
         }
         if (rig._ease < 1) {
-            rig._ease = Math.min(1, rig._ease + dtSafe / rig._easeTime);
-            const left = 1 - easeInOut(rig._ease);
+            rig._ease = Math.min(1, rig._ease + step / rig._easeTime);
+            const left = 1 - easeInOutSine(rig._ease);
             for (let i = 0; i < POSE_KEYS.length; i++) tgt[POSE_KEYS[i]] += offset[POSE_KEYS[i]] * left;
         }
 
+        // Momentum: lean into a start, rock back on a stop, bank into a turn, buckle under a blow.
+        const free = state === 'idle' || state === 'run' || state === 'block' || state === 'heal' ? 1 : 0;
+        const rush = Math.hypot(motion.vx, motion.vz);
+        const leanX = springs.leanX.step(free * clamp(motion.az * 0.009, -0.17, 0.2), step);
+        const leanZ = springs.leanZ.step(free * clamp(-motion.ax * 0.007 - turning * Math.min(rush, 4) * 0.012, -0.16, 0.16), step);
+        const hitX = springs.hitX.step(0, step);
+        const hitZ = springs.hitZ.step(0, step);
+        // `last` stays free of the additive motion, so a transition never counts it twice.
+        for (let i = 0; i < POSE_KEYS.length; i++) last[POSE_KEYS[i]] = tgt[POSE_KEYS[i]];
+        tgt.upperX += leanX + hitX;
+        tgt.upperZ += leanZ + hitZ;
+        tgt.headX -= leanX * 0.5 - hitX * 0.7;
+        tgt.headZ -= leanZ * 0.5 - hitZ * 0.5;
+        tgt.bodyZ += hitX * 0.16 - leanX * 0.1;
+        tgt.bodyX -= hitZ * 0.16;
+        tgt.handRY -= Math.abs(hitX) * 0.12;
+        tgt.handLZ += hitX * 0.2;
+        tgt.handRZ += hitX * 0.12;
+
         // Fold the leg chain in and out of tuck states without snapping the joints.
-        rig._freeAmt = approach(rig._freeAmt, clamp01(tgt.freeLegs), dtSafe / freeGlide);
+        rig._freeAmt = approach(rig._freeAmt, clamp01(tgt.freeLegs) > 0.5 ? 1 : 0, step / freeGlide);
 
         // --- Apply to the scene graph ---
+        placeFeet(state, moving, step);
+        pelvisQ.setFromEuler(euler.set(tgt.hipX, tgt.hipY, tgt.hipZ, 'YXZ'));
+        const over = springs.reach.step(Math.max(0, tgt.bodyY - hipLimit()), step);
+        tgt.bodyY -= Math.max(0, over) * (1 - rig._freeAmt);
         spin.position.y = tgt.pivot;
         spin.rotation.set(tgt.spinX, tgt.spinY, 0);
-        body.position.set(tgt.bodySide, tgt.bodyY - tgt.pivot, tgt.bodyZ);
-        body.rotation.x = tgt.bodyX;
+        body.position.set(tgt.bodyX, tgt.bodyY - tgt.pivot, tgt.bodyZ);
+        pelvis.quaternion.copy(pelvisQ);
         upper.rotation.set(tgt.upperX, tgt.upperY, tgt.upperZ);
-        head.rotation.set(lag.headX(tgt.headX, dtSafe), lag.headY(tgt.headY, dtSafe), tgt.headZ);
-        applyLegs();
-        let [foldR, foldL] = state === 'attack' ? attackElbows(opts) : ELBOWS[state] || ELBOWS.idle;
-        if (state === 'run') {
-            const pump = Math.sin(gaitPhase) * 0.32 * clamp01((opts.moveSpeed || 0) / 5);
-            foldR -= pump;
-            foldL += pump;
-        } else if (state === 'heal') {
-            const p = progress;
-            foldR = lerp(ELBOWS.idle[0], 1.95, p < 0.15 ? p / 0.15 : p < 0.75 ? 1 : 1 - (p - 0.75) / 0.25);
-        }
-        const bendR = lag.elbowR(foldR, dtSafe);
-        const bendL = lag.elbowL(foldL, dtSafe);
-        // Folding pulls the hand in; shoulder and wrist share the angle so the blade line holds.
-        armR.rotation.set(tgt.armRX, tgt.armRY, tgt.armRZ);
-        armL.rotation.set(tgt.armLX, tgt.armLY, tgt.armLZ);
-        elbowR.rotation.x = -bendR;
-        elbowL.rotation.x = -bendL * 0.62;
-        elbowL.rotation.y = bendL * 0.34;
-        const drag = lag.wrist(tgt.swordX, dtSafe) - tgt.swordX;
-        sword.rotation.set(tgt.swordX + bendR * 0.9 + clamp(drag, -0.35, 0.35) * 0.6, tgt.swordY, tgt.swordZ);
-        if (state !== 'roll' && state !== 'dead' && state !== 'knockdown') keepBladeAboveFloor();
-        shield.rotation.set(tgt.shieldX + bendL * 0.6, tgt.shieldY - bendL * 0.15, tgt.shieldZ);
+        head.rotation.set(springs.headX.step(tgt.headX, step), springs.headY.step(tgt.headY, step), tgt.headZ);
+        applyLegs(state);
+        applyArms(step);
+        restOnFloor();
         blob.material.opacity = clamp01(tgt.blobOp);
 
-        // Secondary motion: plume, cape and tabard trail the torso, the tumble and any yaw spin.
-        const spinVel = dtSafe > 0 ? (tgt.spinY - rig._spinY) / dtSafe : 0;
-        const tumbleVel = dtSafe > 0 ? (tgt.spinX - rig._spinX) / dtSafe : 0;
-        rig._spinY = tgt.spinY;
-        rig._spinX = tgt.spinX;
+        // Plume, tabard and cape trail whatever the body just did.
+        const spinVel = step > 0 ? wrapAngle(tgt.spinY - motion.spinY) / step : 0;
+        const tumbleVel = step > 0 ? wrapAngle(tgt.spinX - motion.spinX) / step : 0;
+        const nod = step > 0 ? (tgt.upperX - motion.upperX) / step : 0;
+        const rock = step > 0 ? (tgt.upperZ - motion.upperZ) / step : 0;
+        motion.spinY = tgt.spinY;
+        motion.spinX = tgt.spinX;
+        motion.upperX = tgt.upperX;
+        motion.upperZ = tgt.upperZ;
+        const wind = Math.sin(life * 2.1) * 0.05 + Math.sin(life * 5.3) * 0.03;
+        plume.rotation.x = clamp(springs.plumeX.step(-tgt.upperX * 0.6 - motion.vz * 0.05 - nod * 0.06 - tumbleVel * 0.03 + wind, step), -0.75, 0.9);
+        plume.rotation.z = clamp(springs.plumeZ.step(-tgt.upperZ * 0.8 + motion.vx * 0.06 - rock * 0.06 + turning * 0.05 + wind * 0.7, step), -0.7, 0.7);
         const yawLag = clamp(spinVel * 0.16, -0.9, 0.9);
         const tumbleLag = clamp(tumbleVel * 0.05, -0.8, 0.8);
-        plume.rotation.x = -tgt.upperX * 0.5 - 0.3 * tumbleLag + Math.sin(t * 4.2) * 0.04;
-        plume.rotation.z = -tgt.upperZ * 0.7 + Math.sin(t * 3.1) * 0.03;
-        capeTip.rotation.x = -tgt.upperX * 0.5 - (tgt.bodyY - legH) * 1.9 + tgt.capeX + tumbleLag * 0.5 + Math.sin(t * 2.7) * 0.05;
-        capeTip.rotation.y = -tgt.upperY * 0.55 + tgt.capeY + yawLag + Math.sin(t * 2.2 + 1.1) * 0.045;
-        tabardTip.rotation.x = tgt.upperX * 0.4 + (tgt.bodyY - legH) * 1.5 + tgt.tabX + tumbleLag * 0.35 + Math.sin(t * 3.1 + 1.2) * 0.04;
-        tabardTip.rotation.y = -tgt.upperY * 0.35 + tgt.tabY - yawLag * 0.6;
-        tabard.rotation.x = Math.max(-0.5, -tgt.upperX * 0.8 - 0.05);
-        cloth.update(dtSafe, capeBodies);
-
-        // Remember for the next crossfade.
-        for (let i = 0; i < POSE_KEYS.length; i++) {
-            const k = POSE_KEYS[i];
-            last[k] = tgt[k];
+        capeTip.rotation.x = -tgt.upperX * 0.5 - (tgt.bodyY - legH) * 1.9 + tgt.capeX + tumbleLag * 0.5 + wind;
+        capeTip.rotation.y = -tgt.upperY * 0.55 + yawLag;
+        // The skirt hangs plumb, blows back with speed and is lifted by the leading thigh.
+        const thighUp = Math.max(0, -Math.min(limbs.legL.rotation.x, limbs.legR.rotation.x) - 0.35);
+        const hang = springs.tabX.step(-tgt.upperX * 0.85 + motion.vz * 0.05 - nod * 0.03 + tgt.tabX * 0.5 + wind * 0.8, step);
+        tabard.rotation.x = clamp(Math.min(hang, -0.05 - thighUp * 0.42), -1.1, 0.02);
+        tabard.rotation.z = clamp(springs.tabZ.step(-tgt.upperZ * 0.9 + motion.vx * 0.05 + turning * 0.04, step), -0.35, 0.35);
+        tabardTip.rotation.x = clamp(hang * 0.5 + thighUp * 0.38 + tumbleLag * 0.35 + wind, -0.6, 0.9);
+        const tumble = Math.abs(Math.sin(tgt.spinX / 2));
+        if (tumble > 0.04) {
+            // Caught between the thighs and the chest while the body is off its feet.
+            const k = Math.min(1, (tumble - 0.04) * 7);
+            tabard.rotation.x = lerp(tabard.rotation.x, state === 'roll' ? -0.9 : 0, k);
+            tabardTip.rotation.x = lerp(tabardTip.rotation.x, state === 'roll' ? -1.3 : 0.1, k);
+        } else {
+            // In a deep crouch the hem folds along the floor instead of going through it.
+            const top = tgt.upperX + tabard.rotation.x;
+            const room = tgt.bodyY + 0.04 * Math.cos(tgt.upperX) - 0.178 * Math.sin(tgt.upperX) - 0.235 * Math.cos(top) - 0.02;
+            if (room < 0.25) tabardTip.rotation.x = Math.min(tabardTip.rotation.x, -Math.acos(clamp(room / 0.25, -0.2, 1)) - top);
         }
+        tabardTip.rotation.z = tabard.rotation.z * 0.6;
+        cloth.update(step, capeBodies);
     };
 
     return rig;

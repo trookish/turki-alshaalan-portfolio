@@ -24,7 +24,9 @@ interface EngineHandle {
   camera: PerspectiveCamera
   updateCamera: (dt: number, playerPos: Vector3, playerHeading: number, bossPos: Vector3, locked: boolean) => void
   setView: (position: Vector3, look: Vector3, fov: number) => void
-  updateEnvironment: (dt: number) => void
+  updateEnvironment: (dt: number, fighters: Vector3[]) => void
+  /** Presentation only: a blow or a roar at (x, z) throws leaves about and can scare the crows. */
+  disturb: (x: number, z: number, radius: number, power: number, crows?: boolean) => void
   render: () => void
   prewarm: () => Promise<unknown>
   resize: () => void
@@ -42,6 +44,8 @@ interface KnightRig {
   pose: (state: string, t: number, dt: number, opts?: Record<string, unknown>) => void
   runes: MeshBasicMaterial
   visor: Object3D
+  /** Lets the torso give way along a world direction seen from the fighter. */
+  flinch: (x: number, z: number, amount?: number) => void
   [k: string]: unknown
 }
 
@@ -191,6 +195,8 @@ export function startGame(canvas: HTMLCanvasElement, options: StartOptions): Gam
   const TIME_STEP = 1000 / 60
   const MAX_ACCUMULATOR = TIME_STEP * 5
 
+  const fighters = [player.pos, boss.pos]
+
   const input = {
     keys: {} as Record<string, boolean>,
     moveVec: {
@@ -256,6 +262,15 @@ export function startGame(canvas: HTMLCanvasElement, options: StartOptions): Gam
     return { x: dx / l, y: 0.2, z: dz / l }
   }
 
+  /** The struck fighter's body gives way along the line of the blow. */
+  const flinch = (rig: KnightRig, heading: number, from: Vector3, to: Vector3, amount: number) => {
+    const dx = to.x - from.x
+    const dz = to.z - from.z
+    const sin = Math.sin(heading)
+    const cos = Math.cos(heading)
+    rig.flinch(dx * cos - dz * sin, dx * sin + dz * cos, amount)
+  }
+
   const bladeTipWorld = (rig: KnightRig) => {
     const tip = rig.bladeTip
     return tip ? tip.getWorldPosition(tip.position.clone()) : null
@@ -304,6 +319,7 @@ export function startGame(canvas: HTMLCanvasElement, options: StartOptions): Gam
         return
       }
       if (res === 'blocked') {
+        flinch(playerRig, pl.heading ?? 0, boss.pos, pl.pos, 0.8)
         audio.clang()
         hitStop.freeze(50)
         shake.add(0.14)
@@ -342,6 +358,7 @@ export function startGame(canvas: HTMLCanvasElement, options: StartOptions): Gam
       }
       const crit = !!(atk.riposte || atk.critical)
       const heavy = !!(atk.heavy || atk.guardCounter)
+      flinch(bossRig, bs.heading ?? 0, player.pos, bs.pos, crit ? 1.5 : heavy ? 1.1 : 0.65)
       if (crit) audio.crit()
       else audio.flesh(heavy)
       hitStop.freeze(crit ? 240 : heavy ? 110 : 65)
@@ -428,6 +445,7 @@ export function startGame(canvas: HTMLCanvasElement, options: StartOptions): Gam
           particles.spawn(x, 0.2, z, 16, { color: SPARK, speed: 6, up: 3, life: 0.4, gravity: 12, intensity: 2.4 })
           impactLight.flash(x, 0.8, z, { color: 0xffa24a, intensity: 48, duration: 0.35 })
           shake.add(0.55)
+          engine.disturb(x, z, radius * 2.2, 1)
           audio.slam()
           break
         }
@@ -445,6 +463,7 @@ export function startGame(canvas: HTMLCanvasElement, options: StartOptions): Gam
           break
         }
         case 'roar':
+          engine.disturb(boss.pos.x, boss.pos.z, 13, 1.2, true)
           shockwaves.spawn(num('x', boss.pos.x), num('z', boss.pos.z), { radius: 5, duration: 1.1, color: 0xff6a3a, intensity: 1.4 })
           shake.add(0.35)
           bloomPulse = Math.max(bloomPulse, 0.8)
@@ -464,6 +483,7 @@ export function startGame(canvas: HTMLCanvasElement, options: StartOptions): Gam
           particles.spawn(x, 0.3, z, 18, { color: 0xff6a1e, speed: 3.4, up: 6, life: 0.8, gravity: 6, intensity: 2.4, radius: 0.9 })
           impactLight.flash(x, 1.2, z, { color: 0xff6a2a, intensity: 40, duration: 0.35 })
           shake.add(0.2)
+          engine.disturb(x, z, 3.2, 0.8)
           audio.slam()
           break
         }
@@ -624,6 +644,7 @@ export function startGame(canvas: HTMLCanvasElement, options: StartOptions): Gam
     if (cue === 'roar') {
       act = 'roar'
       actTime = 0
+      engine.disturb(x, z, 13, 1.2, true)
       audio.roar()
     }
     if (cue === 'title') {
@@ -803,7 +824,7 @@ export function startGame(canvas: HTMLCanvasElement, options: StartOptions): Gam
     telegraph.update(fxDt)
     impactLight.update(fxDt)
     hazardView.update(fxDt, boss.hazards, COMBAT_TUNING.ERUPTION_FUSE, COMBAT_TUNING.WAVE_LIFE)
-    engine.updateEnvironment(fxDt)
+    engine.updateEnvironment(fxDt, fighters)
     updateCameraBasis()
     if (!paused) director.update(dtReal)
     if (director.playing) engine.setView(director.position, director.look, director.fov)

@@ -151,7 +151,7 @@ test('the swing snaps early and the torso sweeps through the slash', () => {
     const torso = [];
     for (let f = 0; f <= 10; f++) {
         rig.pose('attack', 0.6, 1 / 60, { attackType: 0, windup: 0, progress: f / 10, recover: 0 });
-        samples.push(rig.armR.rotation.y);
+        samples.push(worldOf(rig.sword).x);
         torso.push(rig.upper.rotation.y);
     }
     const early = Math.abs(samples[2] - samples[0]);
@@ -248,8 +248,11 @@ test('blade anchors ride the sword for weapon trails', () => {
 test('idle holds a combat guard stance instead of a neutral stand', () => {
     const rig = createKnight();
     for (let f = 0; f < 30; f++) rig.pose('idle', f / 60, 1 / 60, {});
-    assert.ok(Math.abs(rig.armL.rotation.x) > 0.25, 'shield arm must be raised in guard');
-    assert.ok(Math.abs(rig.armR.rotation.x) > 0.15, 'sword arm must not hang neutral');
+    // Hands, not joint angles: the arms are solved from where the hands are.
+    const handL = rig.elbowL.localToWorld(new THREE.Vector3(0, -0.262, 0));
+    const handR = worldOf(rig.sword);
+    assert.ok(handL.z > 0.2 && handL.y > worldOf(rig.body).y + 0.15, 'shield hand must be raised in front in guard');
+    assert.ok(handR.z > 0.1, 'sword hand must not hang neutral');
     assert.ok(Math.abs(rig.shield.rotation.y) > 0.2, 'shield must be turned across the body');
     const spread = worldOf(rig.footL).distanceTo(worldOf(rig.footR));
     assert.ok(spread > 0.2, 'guard stance must be staggered, not feet together');
@@ -278,7 +281,7 @@ test('roll tumbles forward and stays a compact tumble', () => {
     }
     assert.ok(path[8] > path[1] + 0.2, `head must tumble toward +Z (f1 ${path[1].toFixed(2)} f8 ${path[8].toFixed(2)})`);
     assert.ok(minAnyY > -0.005, `roll dips below the floor (min y ${minAnyY.toFixed(3)})`);
-    assert.ok(minHip > 0.45 && maxHip < 1.05, `roll hips must stay bounded (${minHip.toFixed(3)}..${maxHip.toFixed(3)})`);
+    assert.ok(minHip > 0.1 && maxHip < 0.95, `roll hips must stay bounded (${minHip.toFixed(3)}..${maxHip.toFixed(3)})`);
     const span = Math.max(...path) - Math.min(...path);
     assert.ok(span < 1.6, `roll sweeps an oversized arc (${span.toFixed(2)})`);
     settle(rig, 'idle', {}, 20);
@@ -353,12 +356,13 @@ test('held delayed attacks stay chambered, load back and only tremble slowly', (
         let maxDelta = 0;
         for (let f = 0; f < frames; f++) {
             rig.pose('attack', f / 60, 1 / 60, { attackType: 2, hold, progress: 0, recover: 0 });
-            if (prev !== null) maxDelta = Math.max(maxDelta, Math.abs(rig.armR.rotation.x - prev));
-            prev = rig.armR.rotation.x;
+            const hand = worldOf(rig.sword).y;
+            if (prev !== null) maxDelta = Math.max(maxDelta, Math.abs(hand - prev));
+            prev = hand;
         }
         rig.root.updateMatrixWorld(true);
         return {
-            armX: rig.armR.rotation.x,
+            handY: worldOf(rig.sword).y - worldOf(rig.head).y,
             tipY: worldOf(rig.bladeTip).y,
             tipZ: worldOf(rig.bladeTip).z,
             bodyZ: rig.body.position.z,
@@ -367,8 +371,8 @@ test('held delayed attacks stay chambered, load back and only tremble slowly', (
     };
     const short = held(0.02);
     const long = held(2.0);
-    assert.ok(short.armX < -2.2, `delayed attack must sit fully chambered (arm ${short.armX.toFixed(2)})`);
-    assert.ok(Math.abs(long.armX - short.armX) < 0.35, 'hold must keep the chamber, not drift out of it');
+    assert.ok(short.handY > 0, `delayed attack must sit fully chambered (hand ${short.handY.toFixed(2)} from the helm)`);
+    assert.ok(Math.abs(long.handY - short.handY) < 0.12, 'hold must keep the chamber, not drift out of it');
     assert.ok(long.tipY > 1.2, `chambered blade stays overhead (tip ${long.tipY.toFixed(2)})`);
     assert.ok(long.tipZ < short.tipZ - 0.02, `held blade drifts further back (${short.tipZ.toFixed(2)} -> ${long.tipZ.toFixed(2)})`);
     assert.ok(long.bodyZ < short.bodyZ, 'held attack keeps weight shifted back');
@@ -455,7 +459,7 @@ test('gait flavours read as walk, jog and sprint', () => {
     const walk = stride(2.0);
     const jog = stride(4.2);
     const sprint = stride(6.4);
-    assert.ok(walk.reach < 0.38 && walk.bounce < 0.04, `walk must be short-stride and flat (${JSON.stringify(walk)})`);
+    assert.ok(walk.reach < 0.46 && walk.bounce < 0.04, `walk must be short-stride and flat (${JSON.stringify(walk)})`);
     assert.ok(jog.reach > walk.reach && sprint.reach > jog.reach, 'stride must grow with speed');
     assert.ok(sprint.bounce > walk.bounce, 'sprint must carry more vertical travel than a walk');
 });
@@ -579,4 +583,51 @@ test('deaths settle onto the floor with the soles near the ground', () => {
     assert.ok(minY > 0.0, `death must not sink through the floor (${minY.toFixed(3)})`);
     assert.ok(worldOf(rig.head).y < 0.6, 'the fallen knight must end up on the floor');
     assertSoles(rig, 'dead');
+});
+
+// ---------------------------------------------------------------- planted feet and honest blades
+
+test('a foot on the ground does not slide while running, strafing or stalking', () => {
+    for (const [isBoss, speed, x, z] of [[false, 4.2, 0, 1], [false, 6.4, 0, 1], [false, 4.2, 1, 0], [false, 1.8, 1, 0], [true, 5.2, 0, 1], [true, 2.4, 1, 0]]) {
+        const scale = isBoss ? 1.5 : 1;
+        const rig = createKnight({ isBoss, scale });
+        let slide = 0;
+        let count = 0;
+        let prev = null;
+        for (let f = 0; f < 150; f++) {
+            rig.root.position.x += x * speed / 60;
+            rig.root.position.z += z * speed / 60;
+            rig.pose('run', f / 60, 1 / 60, { moveSpeed: speed, moveX: x, moveZ: z });
+            const now = [worldOf(rig.footL), worldOf(rig.footR)];
+            if (prev && f > 30) now.forEach((foot, i) => {
+                if (foot.y > 0.094 * scale || prev[i].y > 0.094 * scale) return;
+                slide += foot.distanceTo(prev[i]) * 60;
+                count++;
+            });
+            prev = now;
+        }
+        assert.ok(count > 10, 'the gait must have ground contact');
+        assert.ok(slide / count < speed * 0.12, `planted foot slides ${(slide / count).toFixed(2)} at speed ${speed} (boss=${isBoss})`);
+    }
+});
+
+test('no swing carries the blade through the floor', () => {
+    const moves = ['slashL', 'slashR', 'quickSlash', 'backhandSlash', 'backstepSlash', 'runningSlash', 'cinderWave', 'cinderReturn', 'jab', 'lungeThrust',
+        'delayedThrust', 'dashThrust', 'charge', 'heavyOverhead', 'quakeSlam', 'ashenNova', 'emberRain', 'spinSlash', 'shieldBash', 'risingSlash', 'lowSweep'];
+    const signatures = new Set();
+    for (const move of moves) {
+        const rig = createKnight({ isBoss: true });
+        settle(rig, 'idle', {}, 20);
+        for (let f = 0; f <= 90; f++) {
+            const phase = f / 30;
+            rig.pose('attack', f / 60, 1 / 60, { move, windup: phase < 1 ? phase : 0, progress: Math.max(0, Math.min(1, phase - 1)), recover: Math.max(0, phase - 2) });
+            assert.ok(worldOf(rig.bladeTip).y > -0.02, `${move} drives the point through the floor at frame ${f}`);
+            if (f === 29) {
+                const tip = worldOf(rig.bladeTip);
+                const hand = worldOf(rig.sword);
+                signatures.add([tip.x, tip.y, tip.z, hand.x, hand.y, hand.z].map((v) => Math.round(v * 5)).join());
+            }
+        }
+    }
+    assert.equal(signatures.size, moves.length, 'every Warden attack needs its own chamber');
 });

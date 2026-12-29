@@ -11,6 +11,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { hewnBox, stoneMaps } from './armor.js';
 import { fireMaterial } from './fire.js';
+import { buildScenery } from './scenery.js';
 
 export const ARENA_RADIUS = 14;
 
@@ -91,7 +92,7 @@ export function buildArena(scene, { isMobile = false, reducedMotion = false, lit
         object.name = name;
         placements.forEach((p, i) => {
             dummy.position.set(p.x || 0, p.y || 0, p.z || 0);
-            dummy.rotation.set(p.rx || 0, p.ry || 0, p.rz || 0);
+            dummy.rotation.set(p.rx || 0, p.ry || 0, p.rz || 0, p.order || 'XYZ');
             dummy.scale.set(p.sx ?? 1, p.sy ?? 1, p.sz ?? 1);
             dummy.updateMatrix();
             object.setMatrixAt(i, dummy.matrix);
@@ -214,8 +215,10 @@ export function buildArena(scene, { isMobile = false, reducedMotion = false, lit
                 const offset = side * 4.15 * (1 - t * t);
                 const rise = 5.7 + t * 4.3;
                 const slope = side * -8.3 * t / 4.3;
+                // Each stone is as long as its piece of the curve, so the arch reads as one built thing.
+                const span = Math.hypot(8.3 * t, 4.3) / 8 * 1.07;
                 const p = { x: bx + tangentX * offset, z: bz + tangentZ * offset, y: rise,
-                    ry: -bayA, rx: -Math.atan(slope), sx: 0.56, sy: 0.66, sz: 0.68 };
+                    ry: -bayA, rx: Math.atan(slope), order: 'YXZ', sx: 0.56, sy: span, sz: 0.68 };
                 archStones.push(p);
                 archAccents.push({ ...p, x: p.x * 0.977, z: p.z * 0.977, sx: 0.17, sz: 0.27 });
             }
@@ -767,6 +770,8 @@ export function createEngine(canvas, isMobile, motion) {
     const arena = buildArena(scene, { isMobile, reducedMotion, lite: integrated });
     const atmosphere = buildAtmosphere(scene, { isMobile, reducedMotion });
 
+    const scenery = buildScenery(scene, { isMobile, reducedMotion, lite: integrated });
+
     // Moonlight casts the fighters' shadows across the paving (the stone itself never casts).
     const moon = arena.moonlight;
     moon.castShadow = true;
@@ -882,6 +887,7 @@ export function createEngine(canvas, isMobile, motion) {
         reducedMotion = motion.reduced();
         arena.setReducedMotion(reducedMotion);
         atmosphere.setReducedMotion(reducedMotion);
+        scenery.setReducedMotion(reducedMotion);
     });
     window.addEventListener('resize', onWindowResize);
     resize();
@@ -947,9 +953,10 @@ export function createEngine(canvas, isMobile, motion) {
     }
 
     // ---------- Per-frame environment animation ----------
-    function updateEnvironment(dt) {
+    function updateEnvironment(dt, fighters) {
         arena.update(dt);
         atmosphere.update(dt);
+        scenery.update(dt, fighters);
     }
 
     let frame = 0;
@@ -986,7 +993,7 @@ export function createEngine(canvas, isMobile, motion) {
     return {
         renderer, scene, camera,
         prewarm, updateCamera, setView, updateEnvironment, render, resize, camRig,
-        getStats, updatePerformance, arena, atmosphere, setBloomBoost,
+        getStats, updatePerformance, arena, atmosphere, scenery, setBloomBoost, disturb: scenery.disturb,
         dispose() {
             window.removeEventListener('resize', onWindowResize);
             stopMotion();
@@ -994,6 +1001,7 @@ export function createEngine(canvas, isMobile, motion) {
             envTarget?.dispose();
             const disposed = new Set();
             scene.traverse((object) => {
+                if (object.isInstancedMesh) object.dispose();
                 if (object.geometry && !disposed.has(object.geometry)) {
                     disposed.add(object.geometry);
                     object.geometry.dispose();

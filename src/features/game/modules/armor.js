@@ -397,6 +397,11 @@ export function createCape({ root, anchor, material, halfTop, halfHem, length, s
 
     const inverse = new THREE.Matrix4();
     const v = new THREE.Vector3();
+    const at = new THREE.Vector3();
+    const front = new THREE.Vector3();
+    const was = new THREE.Vector3();
+    const drift = [0, 0, 0];      // how far the shoulders moved this step
+    let ceiling = Infinity;
     const colliders = [];
     let ready = false;
     let time = 0;
@@ -445,10 +450,10 @@ export function createCape({ root, anchor, material, halfTop, halfHem, length, s
             const az = 0.6 * gust + flutter * 0.4;
             for (let n = 0; n < 3; n++) {
                 const x = now[k + n];
-                let vel = (x - old[k + n]) * 0.972;
+                let vel = (x - old[k + n]) * 0.965 + drift[n] * 0.019;
                 if (vel > 0.4) vel = 0.4; else if (vel < -0.4) vel = -0.4;
                 old[k + n] = x;
-                now[k + n] = x + vel + (n === 1 ? -9.5 : n === 0 ? ax : az) * h * h;
+                now[k + n] = x + vel + (n === 1 ? -12 : n === 0 ? ax : az) * h * h;
             }
         }
         for (let pass = 0; pass < 4; pass++) {
@@ -475,6 +480,14 @@ export function createCape({ root, anchor, material, halfTop, halfHem, length, s
                         now[k + 2] = s.z + dz * push;
                     }
                 }
+                // It hangs behind the back: a sudden stop may lift it, but never through the chest.
+                const ahead = (now[k] - at.x) * front.x + (now[k + 1] - at.y) * front.y + (now[k + 2] - at.z) * front.z
+                    - (0.03 + 0.022 * Math.floor(i / COLS)) * scale;
+                if (ahead > 0) {
+                    now[k] -= front.x * ahead; now[k + 1] -= front.y * ahead; now[k + 2] -= front.z * ahead;
+                    old[k] += (now[k] - old[k]) * 0.4; old[k + 1] += (now[k + 1] - old[k + 1]) * 0.4; old[k + 2] += (now[k + 2] - old[k + 2]) * 0.4;
+                }
+                if (now[k + 1] > ceiling) { now[k + 1] = ceiling; old[k + 1] = ceiling; }
                 if (now[k + 1] < 0.025) { now[k + 1] = 0.025; old[k] += (now[k] - old[k]) * 0.5; old[k + 2] += (now[k + 2] - old[k + 2]) * 0.5; }
             }
         }
@@ -486,6 +499,8 @@ export function createCape({ root, anchor, material, halfTop, halfHem, length, s
         update(dt, bodies) {
             root.updateWorldMatrix(true, true);
             pin(COLS >> 1);
+            at.setFromMatrixPosition(anchor.matrixWorld);
+            front.setFromMatrixColumn(anchor.matrixWorld, 2).normalize();
             const mid = (COLS >> 1) * 3;
             if (!ready || Math.hypot(now[mid] - v.x, now[mid + 1] - v.y, now[mid + 2] - v.z) > 1.4 * scale) hang();
             colliders.length = 0;
@@ -494,6 +509,11 @@ export function createCape({ root, anchor, material, halfTop, halfHem, length, s
                 colliders.push({ x: v.x, y: v.y, z: v.z, r: b.radius * scale });
             }
             const steps = dt > 0.02 ? 2 : 1;
+            // Part of the air travels with him, so speed streams the cloth out behind and not over his head.
+            for (let n = 0; n < 3; n++) drift[n] = ready && was.lengthSq() ? (at.getComponent(n) - was.getComponent(n)) / steps : 0;
+            if (Math.hypot(drift[0], drift[1], drift[2]) > 0.4) drift[0] = drift[1] = drift[2] = 0;
+            was.copy(at);
+            ceiling = anchor.matrixWorld.elements[5] > 0.25 * scale ? at.y + 0.05 * scale : Infinity;
             for (let s = 1; s <= steps; s++) {
                 for (let c = 0; c < COLS; c++) {
                     pin(c);
