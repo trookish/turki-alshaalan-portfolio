@@ -156,6 +156,19 @@ a.window:hover { transform: translateY(-3px); }
 .contact-form input:focus, .contact-form textarea:focus { box-shadow: 0 0 0 4px color-mix(in srgb, var(--c-green) 16%, transparent); }
 .contact-form label, .micro-label { text-transform: none; letter-spacing: 0; font-size: 0.82rem; }
 .about-photo-link { border-radius: var(--radius); overflow: hidden; border-color: var(--hairline-2); transition: border-color 220ms ease; }
+/* A small waving hand on the photo's top right corner, in both languages. Out of the flow, so nothing moves when it appears. */
+.about-photo-wrap { position: relative; flex: none; }
+.about-wave { display: none; }
+@media screen {
+  .about-wave {
+    display: block; position: absolute; z-index: 5; top: -14px; right: -12px; width: 56px; height: 56px; pointer-events: none;
+    background: #000; border: 1px solid var(--c-green); border-radius: var(--radius-sm);
+    opacity: 0; visibility: hidden; transform: scale(0.7); transform-origin: bottom left;
+    transition: opacity 160ms ease, transform 260ms var(--ease), visibility 160ms;
+  }
+  .about-photo-link:is(:hover, :focus-visible) + .about-wave.ready { opacity: 1; visibility: visible; transform: none; }
+  html[data-motion='reduce'] .about-wave { transform: none; transition: none; }
+}
 .project-link { border-bottom-style: solid; border-bottom-color: transparent; transition: border-color 200ms ease; font-family: var(--font-body); font-size: 0.88rem; font-weight: 500; }
 .project-link:hover { border-bottom-color: currentColor; }
 .project-group-title { font-family: var(--font-body); font-size: 1rem; letter-spacing: 0; text-transform: none; font-weight: 600; }

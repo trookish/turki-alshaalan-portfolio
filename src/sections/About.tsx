@@ -1,9 +1,15 @@
+import { useState } from 'react'
 import { useI18n } from '../i18n/LanguageContext'
 import { MentionText } from '../components/MentionText'
 import { profile } from '../data/profile'
+import { useMotionReduced } from '../lib/motion'
 
 export function About() {
   const { t, lang } = useI18n()
+  const reduced = useMotionReduced()
+  // The wave downloads once a mouse or the keyboard gets near the photo, and shows only when it is ready.
+  const [waveWanted, setWaveWanted] = useState(false)
+  const [waveReady, setWaveReady] = useState(false)
 
   return (
     <section id="about" className="reveal">
@@ -15,7 +21,7 @@ export function About() {
         <p className="section-subtitle">{t('about_subtitle')}</p>
 
         <div className="about-grid grid gap-5 lg:grid-cols-[1.6fr_1fr]">
-          <div className="window">
+          <div className="window" onPointerEnter={(e) => e.pointerType !== 'touch' && setWaveWanted(true)}>
             <div className="window-bar">
               <span className="window-dots" aria-hidden="true">
                 <i />
@@ -29,15 +35,32 @@ export function About() {
                 {profile.about.map((block, i) => (
                   <div key={block.labelKey} className={`term-line${i === 0 ? ' about-intro' : ''}`}>
                     {i === 0 && (
-                      <a href={profile.linkedin} target="_blank" rel="noopener noreferrer" className="about-photo-link">
-                        <img
-                          src={profile.photo}
-                          alt={profile.name[lang]}
-                          className="about-photo"
-                          loading="lazy"
-                          decoding="async"
-                        />
-                      </a>
+                      <div className="about-photo-wrap">
+                        <a
+                          href={profile.linkedin}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="about-photo-link"
+                          onFocus={(e) => e.currentTarget.matches(':focus-visible') && setWaveWanted(true)}
+                        >
+                          <img
+                            src={profile.photo}
+                            alt={profile.name[lang]}
+                            className="about-photo"
+                            loading="lazy"
+                            decoding="async"
+                          />
+                        </a>
+                        {waveWanted && (
+                          <img
+                            src={reduced ? 'images/PFP/wave-still.webp' : 'images/PFP/wave.webp'}
+                            alt=""
+                            className={`about-wave${waveReady ? ' ready' : ''}`}
+                            onLoad={() => setWaveReady(true)}
+                            onError={() => setWaveReady(false)}
+                          />
+                        )}
+                      </div>
                     )}
                     <div>
                       <div>
